@@ -41,6 +41,11 @@ def _stream(folder):
                               "outgoing": row["channel"] != "INTERBANK" and row["type"] != "LOAN", "paid": row["status"] == "SUCCESS"}
 
 
+def went_through(folder):
+    """The payments that left the bank, in the order replay gives them."""
+    return [item for kind, item in _stream(Path(folder)) if kind == "payment" and item["outgoing"] and item["paid"]]
+
+
 def replay(folder, engine):
     """Yields (payment, decision) for payments leaving the bank. Nothing is stopped: this is shadow mode."""
     folder = Path(folder)

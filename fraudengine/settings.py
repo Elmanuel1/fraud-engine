@@ -44,6 +44,11 @@ class Settings:
         """{name: value} of everything that changes the numbers a learned model reads."""
         return {name: list(value) if isinstance(value, tuple) else value for name, value in _flat(self.values) if name.split(".")[0] not in NOT_READ_BY_MODEL}
 
+    def changed_since(self, earlier):
+        """Names of what is different now from an earlier read_by_model()."""
+        now = self.read_by_model()
+        return sorted(name for name in now.keys() | earlier.keys() if now.get(name) != earlier.get(name))
+
 
 def load_settings(path=None):
     """The defaults, changed by the file at `path` when one is given."""

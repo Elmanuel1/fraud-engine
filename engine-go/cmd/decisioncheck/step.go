@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
+	"fraudengine/internal/bankfiles"
 	"fraudengine/internal/model"
 	"fraudengine/internal/service"
 )
@@ -66,37 +66,6 @@ func (s step) payment() model.Payment {
 		Device: s.Device, Balance: s.Balance}
 }
 
-// event tells the engine what happened, and on which phone. A password can be reset from anybody's phone.
 func (s step) event(ctx context.Context, e service.Services) error {
-	happened, err := s.happened()
-	if err != nil {
-		return err
-	}
-	if happened != nil {
-		err = e.Customers.Happened(ctx, s.Account, happened)
-	}
-	if err != nil || s.Device == "" || s.Kind == "PASSWORD_RESET" {
-		return err
-	}
-	return e.Customers.UsedPhone(ctx, s.Account, s.Device, moment(s.At))
-}
-
-// happened is nil for a login, which is only a use of a phone.
-func (s step) happened() (model.Event, error) {
-	at := moment(s.At)
-	switch s.Kind {
-	case "PASSWORD_RESET":
-		return model.PasswordReset{At: at, Device: s.Device}, nil
-	case "DEVICE_REGISTERED":
-		return model.PhoneAdded{At: at, Device: s.Device}, nil
-	case "SIM_SWAPPED":
-		return model.SIMSwapped{At: at}, nil
-	case "LIMIT_RAISED":
-		return model.LimitRaised{At: at}, nil
-	case "BENEFICIARY_ADDED":
-		return model.BeneficiaryAdded{At: at, Account: s.Beneficiary}, nil
-	case "LOGIN":
-		return nil, nil
-	}
-	return nil, fmt.Errorf("unknown event %q", s.Kind)
+	return bankfiles.Event{At: moment(s.At), Account: s.Account, Kind: s.Kind, Device: s.Device, Payee: s.Beneficiary}.Save(ctx, e.Customers)
 }

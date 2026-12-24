@@ -30,9 +30,7 @@ class Model:
 
     def check(self, settings):
         """Other settings make other numbers. The model still works, but nobody has tested how well."""
-        now = settings.read_by_model()
-        changed = sorted(name for name in now.keys() | self.learned_with.keys() if now.get(name) != self.learned_with.get(name))
-        if changed:
+        if changed := settings.changed_since(self.learned_with):
             logging.warning("Train the model again: it learned with other values of %s", ", ".join(changed))
 
     def save(self, path):
