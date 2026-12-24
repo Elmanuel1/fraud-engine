@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -44,10 +43,11 @@ func TestCasesAreTheSameAsInPython(t *testing.T) {
 	}
 	var w *watching
 	received := map[string]int64{}
-	lines, steps := bufio.NewScanner(bytes.NewReader(text)), 0
-	for ; lines.Scan(); steps++ {
+	steps := 0
+	for line := range bytes.Lines(text) {
+		steps++
 		var s step
-		if err := json.Unmarshal(lines.Bytes(), &s); err != nil {
+		if err := json.Unmarshal(line, &s); err != nil {
 			t.Fatal(err)
 		}
 		if s.Needed > 0 {
@@ -59,7 +59,7 @@ func TestCasesAreTheSameAsInPython(t *testing.T) {
 		received[s.Account] += s.Amount
 		got, queue := seen(w.find(s.Account), received), waiting(w, received)
 		if !reflect.DeepEqual(got, s.Case) || !reflect.DeepEqual(queue, s.Waiting) {
-			t.Fatalf("line %d: got %+v and %v, Python has %+v and %v", steps+1, got, queue, s.Case, s.Waiting)
+			t.Fatalf("line %d: got %+v and %v, Python has %+v and %v", steps, got, queue, s.Case, s.Waiting)
 		}
 	}
 	if steps < 1000 {

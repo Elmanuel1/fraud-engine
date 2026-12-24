@@ -3,13 +3,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"fraudengine/internal/model"
+	"fraudengine/internal/model/settings"
 	"fraudengine/internal/postgrestest"
 )
 
 // savedCheck works out again what is saved with each payment, by a plain search through all payments in memory.
 type savedCheck struct {
+	settings settings.Settings
 	want     map[string]saved
 	received map[string][]arrived
 	paid     map[[2]string]bool
@@ -29,14 +32,14 @@ type arrived struct {
 
 type average struct{ count, total int64 }
 
-func newSavedCheck() savedCheck {
-	return savedCheck{map[string]saved{}, map[string][]arrived{}, map[[2]string]bool{}, map[string]average{}}
+func newSavedCheck(s settings.Settings) savedCheck {
+	return savedCheck{s, map[string]saved{}, map[string][]arrived{}, map[[2]string]bool{}, map[string]average{}}
 }
 
 func (c savedCheck) add(p model.Payment) {
 	pair, before := [2]string{p.Source, p.Dest}, c.sent[p.Source]
 	want := saved{chainLength: c.chainLength(p), newPayer: !c.paid[pair], timesUsual: 1}
-	if before.count >= 5 && before.total > 0 {
+	if before.count >= int64(c.settings.PaymentPattern.UsualAfterPayments) && before.total > 0 {
 		want.timesUsual = float64(p.Amount*before.count) / float64(before.total)
 	}
 	c.want[p.Txn], c.paid[pair] = want, true
@@ -45,10 +48,10 @@ func (c savedCheck) add(p model.Payment) {
 }
 
 func (c savedCheck) chainLength(p model.Payment) int {
-	length, all := 1, c.received[p.Source]
-	for _, a := range all[max(0, len(all)-200):] {
-		share := float64(p.Amount) / float64(a.Amount)
-		if p.At.Sub(a.At).Hours() <= 72 && share >= 0.5 && share <= 1.05 {
+	length, all, limits := 1, c.received[p.Source], c.settings.MoneyChain
+	for _, a := range all[max(0, len(all)-limits.MostPayments):] {
+		recent := p.At.Sub(a.At) <= time.Duration(limits.WithinHours)*time.Hour
+		if recent && p.Amount*100 >= a.Amount*limits.LeastPercent && p.Amount*100 <= a.Amount*limits.MostPercent {
 			length = max(length, a.chainLength+1)
 		}
 	}

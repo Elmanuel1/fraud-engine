@@ -1,12 +1,15 @@
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy
 
 from fraudengine.model import ModelError, load_model
-from fraudengine.train import _plain, learn
+from fraudengine.train import _plain, learn, main
 
 
 def content(**changes):
@@ -53,6 +56,14 @@ class ScikitLearnTest(unittest.TestCase):
         for rows in ([], [({"a": 1}, 1)] * 9, [({"a": 1}, 0)] * 9):
             with self.assertRaisesRegex(ValueError, "both frauds and honest payments"):
                 learn(rows)
+
+    def test_no_honest_payments_are_refused_before_any_bank_is_read(self):
+        for number in ("0", "-1"):
+            said = io.StringIO()
+            with (mock.patch("sys.argv", ["train", "--data", "nowhere", "--honest-per-bank", number]),
+                  contextlib.redirect_stderr(said), self.assertRaises(SystemExit)):
+                main()
+            self.assertIn("at least 1", said.getvalue())
 
     def test_the_answers_are_the_same_as_scikit_learns(self):
         from sklearn.ensemble import RandomForestClassifier

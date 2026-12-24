@@ -55,7 +55,7 @@ func replay(file io.Reader, name string, s settings.Settings, m *model.Forest, d
 	start := func() service.Services {
 		return service.New(s, repository.New(db.Engine, timed), m)
 	}
-	ctx, c := context.Background(), newComparison(start, timed, m)
+	ctx, c := context.Background(), newComparison(s, start, timed, m)
 	lines := bufio.NewScanner(file)
 	lines.Buffer(nil, 1<<20)
 	for lines.Scan() {
