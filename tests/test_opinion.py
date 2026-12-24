@@ -38,9 +38,11 @@ class DecideTest(unittest.TestCase):
 
 
     def test_two_missing_choices_are_not_the_same_choice(self):
-        for first, second, same in (({"choice": "mule"}, {"choice": "mule"}, True), ({"choice": "mule"}, {"choice": "family"}, False),
-                                    ({"type": "refusal"}, {"type": "refusal"}, False), ({"choice": "other"}, {"choice": "other"}, False)):
-            self.assertEqual(same_choice({"kind": first, "kind_reversed": second}), same)
+        mule, family, other = ({"type": "choice", "choice": name} for name in ("mule", "family", "other"))
+        refused, untyped = {"type": "refusal", "choice": "mule"}, {"choice": "mule"}
+        self.assertTrue(same_choice({"kind": mule, "kind_reversed": mule}))
+        for first, second in ((mule, family), (other, other), (refused, refused), (untyped, untyped), (mule, untyped)):
+            self.assertFalse(same_choice({"kind": first, "kind_reversed": second}))
         self.assertFalse(same_choice({}))
 
 
