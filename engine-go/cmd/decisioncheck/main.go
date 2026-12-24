@@ -49,7 +49,7 @@ func replay(file io.Reader, name string, s settings.Settings, db postgrestest.Da
 	start := func() service.Services {
 		return service.New(s, repository.New(db.Engine, timed))
 	}
-	ctx, c := context.Background(), newComparison(start, timed)
+	ctx, c := context.Background(), newComparison(s, start, timed)
 	lines := bufio.NewScanner(file)
 	lines.Buffer(nil, 1<<20)
 	for lines.Scan() {

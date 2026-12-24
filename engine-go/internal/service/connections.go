@@ -82,8 +82,9 @@ func (c *Connections) learn(ctx context.Context, seen suspicion.Accounts, accoun
 	if err != nil {
 		return err
 	}
+	useList := c.now.settings.Rules.Watchlist.Enabled
 	for _, id := range unknown {
-		seen.Learn(id, latest[id], reported[id], listed[id])
+		seen.Learn(id, latest[id], reported[id], useList && listed[id])
 	}
 	return nil
 }

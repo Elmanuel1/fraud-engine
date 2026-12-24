@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"fraudengine/internal/model"
+	"fraudengine/internal/model/settings"
 	"fraudengine/internal/service"
 )
 
@@ -25,8 +26,8 @@ type comparison struct {
 }
 
 // newComparison starts an engine for every step, so an engine that remembers something itself decides differently.
-func newComparison(start func() service.Services, g *timedGraph) *comparison {
-	return &comparison{start: start, graph: g, actions: map[model.Action]int{}, saved: newSavedCheck()}
+func newComparison(s settings.Settings, start func() service.Services, g *timedGraph) *comparison {
+	return &comparison{start: start, graph: g, actions: map[model.Action]int{}, saved: newSavedCheck(s)}
 }
 
 // twice repeats a call, because a bank does so after a lost connection. The second one must change nothing.

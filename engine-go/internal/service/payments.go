@@ -24,6 +24,7 @@ type PaymentService struct {
 
 // Record saves a payment that went through, in either direction. After an error, call it again: nothing counts twice.
 func (s *PaymentService) Record(ctx context.Context, p model.Payment) error {
+	s.now.follow(ctx)
 	if _, saved, err := s.payments.Find(ctx, p.Txn); err != nil || saved {
 		return err
 	}

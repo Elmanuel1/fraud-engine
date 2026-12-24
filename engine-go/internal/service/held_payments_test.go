@@ -140,5 +140,6 @@ func TestMistakesWithHeldPaymentsAreRefused(t *testing.T) {
 	}
 	refused(t, q.Hold(t.Context(), model.Payment{Txn: "p2", Source: "ada", At: noon}, model.Decision{Score: 60, Reasons: nil}, s), model.ErrHeldIncomplete)
 	refused(t, q.Release(t.Context(), "p1", model.HeldDecision{By: "bola", At: noon}), model.ErrHeldIncomplete)
+	refused(t, q.Release(t.Context(), "p1", decidedBy("bola", time.Time{})), model.ErrHeldIncomplete)
 	refused(t, q.Release(t.Context(), "nope", decidedBy("bola", noon)), model.ErrNeverHeld)
 }

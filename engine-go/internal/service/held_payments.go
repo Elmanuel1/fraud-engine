@@ -53,7 +53,7 @@ func (s *HeldPaymentService) Refuse(ctx context.Context, id string, d model.Held
 }
 
 func (s *HeldPaymentService) decide(ctx context.Context, id string, status model.HeldStatus, d model.HeldDecision) error {
-	if d.By == "" || d.Note == "" {
+	if d.By == "" || d.Note == "" || d.At.IsZero() {
 		return model.ErrHeldIncomplete
 	}
 	decided, err := s.held.Decide(ctx, id, status, d)

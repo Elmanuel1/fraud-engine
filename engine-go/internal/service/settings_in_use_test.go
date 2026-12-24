@@ -84,6 +84,45 @@ func TestARollbackIsUsedFromTheNextPayment(t *testing.T) {
 	}
 }
 
+func TestARecordedPaymentGoesByTheLiveSettings(t *testing.T) {
+	live := &liveSettings{Settings: defaults(t)}
+	w := reportedBola(t, live, brokenQueue{})
+	w.pay(w.transfer("Chidi", "Ada", 2))
+	before := w.pay(w.transfer("Ada", "Bola", 3))
+	changed, err := choices.WithChanges(map[string]any{"passing_on": map[string]any{"least_amount": int64(1_000_000)}})
+	w.must(err)
+	live.Settings, live.id = changed, 1
+	after := w.pay(w.transfer("Ada", "Bola", 4))
+	for txn, want := range map[string]bool{before: true, after: false} {
+		var passedOn bool
+		w.must(db.Engine.QueryRow(ctx, `SELECT passed_on FROM payments WHERE payment_id = $1`, txn).Scan(&passedOn))
+		if passedOn != want {
+			t.Errorf("payment %s: passed on is %v", txn, passedOn)
+		}
+	}
+}
+
+func TestSwitchingTheWatchlistOffIgnoresWhoWasListedBefore(t *testing.T) {
+	w := newWorld(t)
+	w.must(w.known.Graph.AddOwner(ctx, "A", "BVN"))
+	w.must(w.known.Graph.AddOwner(ctx, "B", "BVN"))
+	w.must(w.services.Customers.Listed(ctx, "B", noon))
+	off, err := choices.WithChanges(map[string]any{"rules": map[string]any{"watchlist": map[string]any{"enabled": false}}})
+	w.must(err)
+	w.Connections = service.NewConnections(off, w.known)
+	if listed, shared := w.findings("B").Watchlisted, w.findings("A").OwnerWithReported; listed || shared != 0 {
+		t.Errorf("listed: %v, same owner: %d", listed, shared)
+	}
+	w.report("B", "1")
+	if got := w.findings("A").OwnerWithReported; got != 1 {
+		t.Errorf("a report still counts: got %d", got)
+	}
+	w.restart()
+	if !w.findings("B").Watchlisted {
+		t.Error("the list was forgotten")
+	}
+}
+
 func TestNewSettingsKeepWhatTheEngineKnows(t *testing.T) {
 	w, history, _ := openTown(t)
 	before := w.caseOf("Bola")
