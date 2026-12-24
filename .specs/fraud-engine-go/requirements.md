@@ -1,0 +1,83 @@
+# Requirements: the learned model and the engine's memory in Go
+
+## Systems
+
+- **The engine**: the Go engine in `engine-go/`.
+- **The trainer**: `fraudengine/train.py`.
+- **The facts command**: `engine-go/cmd/trainingfacts`, new.
+
+Terms are in [decisions.md](decisions.md#terms). The percentages are settings; the numbers here are their defaults.
+
+## Memory
+
+| ID | Requirement | Task |
+|---|---|---|
+| M1 | The engine shall keep customers, events, payments, signs, reviews and doubted payments in PostgreSQL, and hold only settings and the model in memory. | 3 to 5 |
+| M2 | When the engine restarts halfway through a bank's payments, the engine shall give the same decisions as one that did not restart. | 5 |
+| M3 | When a payment, a fraud report, an event, a phone, a watchlist entry or a customer is sent again with the same details, the engine shall change nothing. | 3, 4 |
+| M4 | If the database cannot be reached, then the engine shall return an error from `FraudService.Check`. | 3 |
+| M5 | If saving a payment fails after the graph was updated, then the engine shall complete the payment when `PaymentService.Record` is called again. | 3, 4 |
+| M6 | When two servers add a sign to one account at the same time, the engine shall count both signs. | 4 |
+| M7 | The engine's database user shall be unable to delete rows, change tables, or update any column other than those named in the plan. | 2 |
+| M8 | When a person answers a review, the engine shall save the answer, their name, their reason and the time. | 4 |
+| M9 | If an answer has no name or no reason, then the engine shall refuse it. | 4 |
+| M10 | When an account cleared as honest gets a new sign, the engine shall count only the signs that came after the answer. | 4 |
+| M11 | When a payment goes through, the engine shall save its chain length: one more than the longest payment it passes on, or 1. | 3 |
+| M12 | The engine shall write a payment to the graph only when it passes money on quickly. | 5 |
+
+## The model
+
+| ID | Requirement | Task |
+|---|---|---|
+| L1 | The trainer shall write the model as JSON: fact names, trees, and the settings it learned with. | 1 |
+| L2 | The engine shall give the same probability as scikit-learn for the same facts. | 1 |
+| L3 | If the model file is missing, broken, or needs a fact the engine cannot make, then the engine shall refuse to start and name the problem. | 1, 7 |
+| L4 | Where `FRAUD_MODEL_FILE` is not set, the engine shall decide by the rules alone. | 7 |
+| L5 | The engine shall make the 70 facts with the same float32 values as Python. | 6 |
+| L6 | If a settings change takes away a fact the model reads, then the engine shall keep the earlier settings and log an `ERROR`. | 7 |
+| L7 | When the settings the model learned with differ from those in use, the engine shall log a `WARN` naming them. | 7 |
+
+## Decisions with the model
+
+| ID | Requirement | Task |
+|---|---|---|
+| D1 | When the probability is at least 55% and the rules did not stop the payment, the engine shall hold it with a score of at least 60. When the rules named no kind of fraud, the kind is `UNUSUAL`. | 7 |
+| D2 | When the probability is below 40%, the rules refuse the payment and neither account waits for a review, the engine shall hold it for a person with a score of at most 89. | 7 |
+| D3 | When the probability is below 40%, the rules refuse the payment and an account waits for a review, the engine shall ask the customer for proof with a score of 59, and add the payment to each waiting review of the two accounts. | 7 |
+| D4 | When the probability is below 40% and the rules hold the payment, the engine shall ask the customer for proof with a score of 59. | 7 |
+| D5 | When the probability is at least 15% and the payment is neither held nor refused, the engine shall set `Decision.Warn`. | 7 |
+| D6 | When the model changes an action, the engine shall add the probability to the reasons. | 7 |
+| D7 | When a person answers a review, the engine shall leave its doubted payments out of `Case.ToCheck`. | 7 |
+| D8 | The engine shall give the same action, score, reasons, warning and payments to check as Python for every payment of the 14 recorded banks. | 7 |
+
+## Training
+
+| ID | Requirement | Task |
+|---|---|---|
+| T1 | The facts command shall write one line for each outgoing payment that went through, with its payment id and 70 facts, using the code that decides. | 8 |
+| T2 | The trainer shall train from that file and shall not work out facts itself. | 8 |
+| T3 | If the file's settings differ from the trainer's, then the trainer shall stop and name the differences. | 8 |
+
+## Speed
+
+| ID | Requirement | Task |
+|---|---|---|
+| S1 | The engine shall decide 99% of payments in under 100 ms on the largest recorded bank, leaving out the time spent in the graph. | 5, 8 |
+| S2 | The engine shall read at most 1,000 payments in each direction for one account's recent history. | 6 |
+
+## Patterns used
+
+| Pattern | IDs |
+|---|---|
+| Always | M1, M7, M12, L1, L2, L5, D8, T1, T2, S1, S2 |
+| When | M2, M3, M6, M8, M10, M11, L7, D1 to D7 |
+| If, then | M4, M5, M9, L3, L6, T3 |
+| Where | L4 |
+
+## Build order
+
+Task 1, then 2 to 5, then 6 to 8. Tasks 2 to 5 do not need task 1.
+
+## Out of scope
+
+The list is in [decisions.md](decisions.md#outside-this-step).

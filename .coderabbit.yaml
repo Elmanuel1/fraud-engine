@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  auto_review:
+    enabled: true
+    # Stacked pull requests do not target main.
+    base_branches: [".*"]
+  path_filters:
+    - "!model.json"
+    - "!**/testdata/**"

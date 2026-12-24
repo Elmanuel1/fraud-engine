@@ -1,0 +1,2 @@
+ladybug==0.22.3
+scikit-learn==1.10.0  # only for the learned model
