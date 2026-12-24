@@ -79,6 +79,32 @@ func TestEveryDefaultReachesTheEngine(t *testing.T) {
 	}
 }
 
+// Reading and writing use the same names, so only this notices two names that were swapped.
+func TestEveryFieldIsNamedAfterItsSetting(t *testing.T) {
+	if checked := checkNames(t, reflect.TypeFor[settings.Settings]()); checked < 50 {
+		t.Errorf("only %d fields were checked", checked)
+	}
+}
+
+func checkNames(t *testing.T, section reflect.Type) (checked int) {
+	t.Helper()
+	for field := range section.Fields() {
+		name, isSetting := field.Tag.Lookup("json")
+		if field.Type.Kind() == reflect.Struct && field.Type != reflect.TypeFor[settings.TimeZone]() {
+			checked += checkNames(t, field.Type)
+		}
+		if !isSetting {
+			continue
+		}
+		checked++
+		// Amounts.SmallestPayment leaves out the last word of smallest_payment_amount, because the section already says it.
+		if spelled := strings.ReplaceAll(name, "_", ""); spelled != strings.ToLower(field.Name) && spelled != strings.ToLower(field.Name)+"amount" {
+			t.Errorf("%s.%s is read from %s", section.Name(), field.Name, name)
+		}
+	}
+	return checked
+}
+
 // fields leaves out Settings.MarshalJSON, which writes the values and not the typed fields.
 type fields settings.Settings
 

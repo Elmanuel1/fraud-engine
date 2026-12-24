@@ -31,8 +31,9 @@ def line(name, chosen, engine, mules):
 
 
 def same_choice(answers):
-    choices = [answers.get(name, {}).get("choice") for name in ("kind", "kind_reversed")]
-    return choices[0] == choices[1] and choices[0] in list(KINDS)
+    both = [answers.get(name, {}) for name in ("kind", "kind_reversed")]
+    return (all(answer.get("type") == "choice" and answer.get("choice") in list(KINDS) for answer in both)
+            and both[0]["choice"] == both[1]["choice"])
 
 
 def main():
