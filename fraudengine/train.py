@@ -55,6 +55,8 @@ def main():
     parser.add_argument("--smallest-leaf", type=int, default=SMALLEST_LEAF, help="fewest payments behind any answer")
     parser.add_argument("--at-once", type=int, default=5, help="how many banks to read at the same time")
     options = parser.parse_args()
+    if options.honest_per_bank < 1:
+        parser.error("--honest-per-bank must be at least 1")
     read = partial(examples, settings_path=options.settings, honest_per_bank=options.honest_per_bank)
     with ProcessPoolExecutor(options.at_once) as pool:
         rows = [row for bank in pool.map(read, options.data) for row in bank]
