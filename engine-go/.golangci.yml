@@ -1,0 +1,98 @@
+# The coding rules a linter can see. Any finding fails make build. The rest are in architecture/rules_test.go.
+version: "2"
+
+linters:
+  default: standard # ignored errors, dead code and likely mistakes
+  enable:
+    - depguard # which folder may use which
+    - errorlint
+    - forbidigo
+    - gocognit
+    - modernize # older ways of writing what Go now has a shorter or safer form for
+    - nestif
+    - nilerr
+    - unparam
+  settings:
+    errcheck:
+      check-blank: true
+    gocognit:
+      min-complexity: 10
+    nestif:
+      min-complexity: 1 # no if inside an if
+    forbidigo:
+      forbid:
+        - pattern: ^time\.Now$
+          msg: the caller reads the time once and passes it down
+    depguard:
+      rules:
+        controller:
+          files: ["**/internal/controller/**/*.go", "!$test"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/controller
+            - fraudengine/internal/service
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: a controller calls a service, never the logic or the database code
+        service:
+          files: ["**/internal/service/**/*.go", "!$test"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/repository$
+            - fraudengine/internal/logic
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: a service uses logic, repository and model, and is given its graph database
+        repository:
+          files: ["**/internal/repository/**/*.go", "!$test"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: a repository reads and saves what is in model, and works nothing out
+        logic:
+          files: ["**/internal/logic/**/*.go"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/logic
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: logic works things out from what it is given, and never reads or saves
+        model:
+          files: ["**/internal/model/**/*.go"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: the model only holds data
+        postgresql:
+          files: ["!**/internal/repository/*.go", "!**/internal/postgrestest/*.go"]
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: only repository uses PostgreSQL
+        one-graph-database:
+          files: ["!**/internal/repository/ladybug/*.go"]
+          deny:
+            - pkg: github.com/LadybugDB
+              desc: only repository/ladybug knows which graph database we use
+        only-for-tests-and-commands:
+          files: ["!$test", "!**/cmd/decisioncheck/*.go", "!**/cmd/graphcheck/*.go"]
+          deny:
+            - pkg: fraudengine/internal/postgrestest
+              desc: it starts a throwaway database
+  exclusions:
+    rules:
+      - path: ^cmd/(graphcheck|decisioncheck)/ # they measure how long the engine and the graph take
+        linters: [forbidigo]
+
+formatters:
+  enable: [gofmt]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
