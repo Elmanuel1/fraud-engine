@@ -76,6 +76,8 @@ def _check(model):
 
 def _sound(node, nodes, facts, left, right, fact, threshold, fraud):
     """Children come after their parent, so a walk down the tree always ends."""
+    if any(type(number) is not int for number in (left, right, fact)):
+        return False
     numbers = math.isfinite(threshold) and 0 <= fraud <= 1
     if left == right == fact == -1:
         return numbers

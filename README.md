@@ -121,8 +121,9 @@ enabled = false
 - Every decision carries the version of the settings that made it (`Decision.settings`). The same values always give the
   same version.
 - `[decisions]`, `[learned_model]` and `[second_opinion]` can change at any time. Everything else also changes what the
-  learned model reads. The model remembers the values it learned with, and the engine warns when they differ. It refuses to
-  decide when a time window the model needs has changed.
+  learned model reads. The model remembers the values it learned with, and the engine warns when they differ. Train the
+  model again after such a change. The engine refuses to decide only when the change renames a fact that the model reads,
+  as another `payment_pattern.days` does.
 - `[country]` holds the currency, the time zone, the adult age and the new-phone cap. The learned model reads the hour of day
   on the customer's clock, which is what the time zone is for. Rules in `nigeria.py` can be switched off.
 - Switching off `rules.reported` only removes its points. A fraud report still puts an account on watch and marks its links.

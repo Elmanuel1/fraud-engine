@@ -57,6 +57,9 @@ class LoadingTest(unittest.TestCase):
                                ("[country]\ntime_zone = 'Lagos'", "country.time_zone: 'Lagos' is not a time zone"),
                                ("[country]\ntime_zone = ''", "country.time_zone: '' is not a time zone"),
                                ("[money_chain]\nmost_percent = 99", "money_chain.most_percent must be from 100 to 200"),
+                               ("[customer_types]\nbusiness = [1]", "customer_types.business must be a list of texts"),
+                               ("[review]\nstrong_signs = [['REPORT']]", "review.strong_signs must be a list of texts"),
+                               ("[payment_pattern]\nsteadying_amount = 0", "payment_pattern.steadying_amount must be from 1 to"),
                                ("rules = 5", "rules must be a section"), ("[decisions", "cannot read the settings file")):
             self.assertIn(expected, self.refused(text), text)
 
@@ -67,6 +70,10 @@ class LoadingTest(unittest.TestCase):
     def test_settings_cannot_be_changed_after_loading(self):
         with self.assertRaises(AttributeError):
             default_settings().decisions.hold_at = 10
+        with self.assertRaises(TypeError):
+            default_settings().values["rules"]["sim_swap"]["enabled"] = False
+        default_settings().read_by_model()["review.strong_signs"].clear()
+        self.assertTrue(default_settings().read_by_model()["review.strong_signs"])
 
     def test_the_version_follows_the_values_and_is_on_every_decision(self):
         same, other = with_changes({"decisions": {"hold_at": 60}}), with_changes({"decisions": {"hold_at": 61}})

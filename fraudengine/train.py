@@ -30,6 +30,8 @@ def examples(folder, settings_path=None, honest_per_bank=HONEST_PER_BANK):
 
 def learn(rows, settings=None, trees=TREES, smallest_leaf=SMALLEST_LEAF):
     from sklearn.ensemble import RandomForestClassifier
+    if {answer for _, answer in rows} != {0, 1}:
+        raise ValueError("the model needs both frauds and honest payments to learn from")
     names = list(rows[0][0])
     forest = RandomForestClassifier(trees, min_samples_leaf=smallest_leaf, class_weight="balanced_subsample", n_jobs=4, random_state=0)
     forest.fit([[facts[name] for name in names] for facts, _ in rows], [answer for _, answer in rows])

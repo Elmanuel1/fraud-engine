@@ -142,7 +142,7 @@ Reads for one decision go together in a `pgx.Batch`. No statement has a subquery
 
 Two kinds of lock protect the transactions, each held until the transaction ends:
 
-1. A payment locks its payer, so two payments by Ada at once use the right totals.
+1. Saving a payment locks its payer, so two payments by Ada saved at once each get the right totals. A check takes no lock, so two checks at once do not see each other's payment.
 2. Adding signs or reviews locks the account they are about. Each account has a transaction of its own, so nobody holds two of these.
 
 The payer's lock always comes first. A call that holds the second kind never waits for the first, so two calls cannot wait for each other. The graph is never called inside a transaction.
