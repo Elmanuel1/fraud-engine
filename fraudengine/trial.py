@@ -9,7 +9,7 @@ from statistics import median
 
 from .facts import WatchingEngine, customer_types
 from .environment import opinion_service, settings_file
-from .opinion import ask, decide
+from .opinion import KINDS, answers_in, ask, decide
 from .replay import replay
 from .score import mule_accounts
 from .settings import load_settings
@@ -28,6 +28,11 @@ def line(name, chosen, engine, mules):
              for s in found if (case := engine.cases.by_account[s.account]).review_at]
     sooner = f"{median(waits):.0f} hours sooner than the second sign (middle case)" if waits else ""
     return f"{name:34}{len(found):>6}{len(chosen) - len(found):>8}   {sooner}"
+
+
+def same_choice(answers):
+    choices = [answers.get(name, {}).get("choice") for name in ("kind", "kind_reversed")]
+    return choices[0] == choices[1] and choices[0] in list(KINDS)
 
 
 def main():
@@ -51,9 +56,9 @@ def main():
     chosen, same = [], 0
     with open(options.out, "w") as handle:
         for snapshot, reply in zip(snapshots, replies):
-            answers = reply["answers"]
+            answers = answers_in(reply)
             send, reasons = decide(answers, settings.second_opinion.yes_percent)
-            same += answers.get("kind", {}).get("choice") == answers.get("kind_reversed", {}).get("choice")
+            same += same_choice(answers)
             if send:
                 chosen.append(snapshot)
             handle.write(json.dumps({"account": snapshot.account, "facts": snapshot.facts, "answers": answers,

@@ -25,7 +25,7 @@ var ranges = []safeRange{
 	{"graph.recent_payments", 10, 1_000}, {"graph.links_of_each_kind", 1, 50}, {"graph.largest_ring", 2, 500},
 	{"money_chain.most_percent", 100, 200},
 	{"points", 0, 100}, {"percent", 0, 100}, {"hours", 1, 24 * 90}, {"days", 1, 366}, {"years", 1, 100},
-	{"amount", 0, 1_000_000_000},
+	{"payment_pattern.steadying_amount", 1, 1_000_000_000}, {"amount", 0, 1_000_000_000},
 	{"small_units", 1, 1_000}, {"signs_needed", 1, 1_000}, {"repeat_from", 1, 1_000}, {"times_usual", 1, 1_000}, {"usual_times", 1, 1_000},
 	{"payments", 1, 1_000}, {"least_members", 1, 1_000}, {"least_kinds_of_link", 1, 1_000}, {"from_accounts", 1, 1_000},
 	{"control_signs_to_stop", 1, 1_000},

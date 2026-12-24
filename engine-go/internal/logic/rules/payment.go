@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 )
@@ -15,7 +16,7 @@ type loanSentOut struct {
 
 func (r loanSentOut) Check(c Outgoing) (model.Hit, bool) {
 	loan, found := model.Last[model.LoanTaken](c.Customer.History)
-	if !found || !within(loan.At, c.Payment.At, r.WithinHours) || c.Payment.Amount*100 < loan.Amount*r.LoanPercent {
+	if !found || !within(loan.At, c.Payment.At, r.WithinHours) || exact.ComparePercent(c.Payment.Amount, r.LoanPercent, loan.Amount) < 0 {
 		return model.Hit{}, false
 	}
 	return model.Hit{Points: r.Points, Reason: "sends out a loan taken in the last " + last(r.WithinHours)}, true
@@ -56,7 +57,7 @@ type unusualAmount struct {
 func (r unusualAmount) Check(c Outgoing) (model.Hit, bool) {
 	customer := c.Customer
 	if customer.Payments < r.AfterPayments ||
-		float64(c.Payment.Amount) <= float64(int64(r.TimesUsual)*customer.Total)/float64(customer.Payments) {
+		float64(c.Payment.Amount) <= exact.Product(int64(r.TimesUsual), customer.Total)/float64(customer.Payments) {
 		return model.Hit{}, false
 	}
 	return model.Hit{Points: r.Points, Reason: "more than " + words(r.TimesUsual) + " times the usual amount"}, true

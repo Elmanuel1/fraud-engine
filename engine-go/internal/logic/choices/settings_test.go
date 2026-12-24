@@ -56,8 +56,9 @@ func TestMistakesAreRefusedWithTheNameOfTheSetting(t *testing.T) {
 		"[country]\ntime_zone = 'Local'":          `country.time_zone: "Local" is not a time zone`,
 		"[money_chain]\nmost_percent = 99":        "money_chain.most_percent must be from 100 to 200",
 		"[customer_types]\nbusiness = [5]":        "customer_types.business must be a list of texts",
-		"rules = 5":                               "rules must be a section",
-		"[decisions":                              "cannot read the settings file",
+		"[payment_pattern]\nsteadying_amount = 0": "payment_pattern.steadying_amount must be from 1 to",
+		"rules = 5":  "rules must be a section",
+		"[decisions": "cannot read the settings file",
 	} {
 		if _, err := load(t, text); err == nil || !strings.Contains(err.Error(), expected) {
 			t.Errorf("%q gave %v", text, err)
@@ -71,10 +72,15 @@ func TestMistakesAreRefusedWithTheNameOfTheSetting(t *testing.T) {
 func TestEveryDefaultReachesTheEngine(t *testing.T) {
 	loaded, err := Default()
 	s := must(t, loaded, err)
-	if typed, written := asJSON(t, s), asJSON(t, s.Values()); !reflect.DeepEqual(typed, written) {
+	typed, written := asJSON(t, fields(s)), asJSON(t, s.Values())
+	typed.(map[string]any)["country"].(map[string]any)["time_zone"] = s.Country.TimeZone.String() // it has no JSON of its own
+	if !reflect.DeepEqual(typed, written) {
 		t.Errorf("defaults.toml and the Go types differ:\n%v\n%v", written, typed)
 	}
 }
+
+// fields leaves out Settings.MarshalJSON, which writes the values and not the typed fields.
+type fields settings.Settings
 
 func asJSON(t *testing.T, value any) (read any) {
 	t.Helper()
@@ -86,6 +92,17 @@ func asJSON(t *testing.T, value any) (read any) {
 		t.Fatal(err)
 	}
 	return read
+}
+
+func TestTheSettingsStayAsTheyWereLoaded(t *testing.T) {
+	signs := []any{"REPORT"}
+	loaded, err := WithChanges(map[string]any{"review": map[string]any{"strong_signs": signs}})
+	s := must(t, loaded, err)
+	signs[0] = "RING"
+	s.Values()["review"].(map[string]any)["strong_signs"].([]any)[0] = "RING"
+	if got := s.Values()["review"].(map[string]any)["strong_signs"]; !reflect.DeepEqual(got, []any{"REPORT"}) {
+		t.Errorf("got %v", got)
+	}
 }
 
 func TestARuleStrongEnoughToStopAPaymentAloneIsNamed(t *testing.T) {

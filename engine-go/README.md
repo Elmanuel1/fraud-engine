@@ -40,6 +40,7 @@ Each repository has the same name as what it saves: `CustomerRepository`, `Payme
 | `choices` | What did the bank choose? | `defaults.toml`, which explains every value |
 | `facts` | Which numbers describe the payment to the learned model? No decision uses them yet | `facts.go` |
 | `learned` | How likely is fraud, going by past fraud? Nothing asks it yet | `probability.go` |
+| `exact` | How do two amounts compare, however large they are? | `exact.go` |
 | `wording` | How is an amount written? | `thousands.go` |
 
 Go reads the learned model, but decisions do not use it yet: only Python's do. Training stays in Python.

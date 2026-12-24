@@ -3,6 +3,7 @@ package passing
 import (
 	"time"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 )
@@ -22,7 +23,7 @@ func LimitsFrom(s settings.Settings) Limits {
 // PassesOn says whether a payment passes on money that had just arrived, going by the payer's latest payments.
 func (l Limits) PassesOn(p model.Payment, latest []model.Movement) bool {
 	for _, m := range latest {
-		if !m.Sent && p.At.Sub(m.At) < l.Within && p.Amount <= m.Amount && p.Amount*100 >= m.Amount*l.Percent {
+		if !m.Sent && p.At.Sub(m.At) < l.Within && p.Amount <= m.Amount && exact.ComparePercent(p.Amount, l.Percent, m.Amount) >= 0 {
 			return true
 		}
 	}
@@ -34,5 +35,5 @@ func TimesUsual(amount int64, sent model.Sent, afterPayments int64) float64 {
 	if sent.Count < afterPayments || sent.Total == 0 {
 		return 1
 	}
-	return float64(amount*sent.Count) / float64(sent.Total)
+	return exact.Product(amount, sent.Count) / float64(sent.Total)
 }

@@ -1,6 +1,7 @@
 package learned
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,8 +28,15 @@ func Load(path string) (*model.Forest, error) {
 }
 
 func read(from io.Reader) (*model.Forest, error) {
+	text, err := io.ReadAll(from)
+	if err != nil {
+		return nil, err
+	}
+	if err := noNulls(text); err != nil {
+		return nil, err
+	}
 	var m model.Forest
-	decoder := json.NewDecoder(from)
+	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&m); err != nil {
 		return nil, err
@@ -37,6 +45,23 @@ func read(from io.Reader) (*model.Forest, error) {
 		return nil, errors.New("there is more after the model")
 	}
 	return &m, check(&m)
+}
+
+// noNulls is needed because Go reads a null number as 0.
+func noNulls(text []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	for {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if token == nil {
+			return errors.New("a value is null")
+		}
+	}
 }
 
 func check(m *model.Forest) error {

@@ -38,7 +38,7 @@ func TestThereIsNoElse(t *testing.T) {
 func TestNoFindingIsSilenced(t *testing.T) {
 	for _, file := range production(t) {
 		for _, comment := range file.tree.Comments {
-			if strings.Contains(comment.List[0].Text, "nolint") {
+			if slices.ContainsFunc(comment.List, func(line *ast.Comment) bool { return strings.Contains(line.Text, "nolint") }) {
 				t.Errorf("%s: fix the code instead of silencing the linter", file.at(comment))
 			}
 		}
@@ -57,9 +57,11 @@ func TestEveryRuleIsInARuleFileAndTheRulebook(t *testing.T) {
 		if name == "rulebook.go" {
 			listed = made(file)
 		}
-		if slices.Contains(ruleFiles, name) {
-			written = append(written, checkers(file)...)
+		found := checkers(file)
+		if len(found) > 0 && !slices.Contains(ruleFiles, name) {
+			t.Errorf("%s: %v must be in one of %v", file.path, found, ruleFiles)
 		}
+		written = append(written, found...)
 	}
 	slices.Sort(written)
 	slices.Sort(listed)
