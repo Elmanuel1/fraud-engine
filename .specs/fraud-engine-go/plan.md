@@ -173,7 +173,7 @@ Each task leaves every existing check passing. The first six change no decision 
 | 4, done | **Signs and reviews come from the database.** An answer needs a name and a reason. | M1, M3, M5, M6, M8, M9, M10 | `internal/logic/cases`, `internal/repository/reviews.go`, `internal/service/{reviews,warning_signs,reports}.go` | All cases match. Two servers add a sign at once |
 | 5, done | **The graph's own lists go, and ordinary payments leave the graph.** Reports and latest payments come from the database, and phones and owners from the graph. | M1, M2, M12, S1 | `internal/logic/suspicion`, `internal/repository/{graph,graph_nodes,latest,reports}.go`, `internal/service/connections.go`, `cmd/graphcheck`, `cmd/decisioncheck`. `PAID` also goes from Python's `graph.py`, `test_engine.py` and `README.md` | All 14 recorded banks match with a new engine for every step. Two servers work. Speed is measured |
 | 6, done | **Go makes the 70 facts**, three of them about chains. No decision uses them. | L5, S2 | `internal/logic/facts`, `internal/repository/around.go`, `internal/service/facts.go`, `internal/model/around.go`, `cmd/decisioncheck`. New settings in both `defaults.toml`. `chains.py`, `history.py`, `trails.py`, `replay.py`, `tests/record_bank.py` | Every fact matches Python as a 32-bit number on all 14 recorded banks, and no action, score, reason or case differs |
-| 7, done | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | `internal/logic/scoring/{model,judge}.go`, `internal/logic/learned/{settings,probability}.go`, `internal/repository/doubted.go`, `internal/service/{fraud,services,settings_in_use,reviews}.go`, `cmd/decisioncheck`, `tests/record_bank.py` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks |
+| 7, done | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | `internal/logic/scoring/{model,judge}.go`, `internal/logic/learned/{settings,probability}.go`, `internal/repository/doubted.go`, `internal/service/{fraud,services,settings_in_use,reviews}.go`, `cmd/decisioncheck`, `tests/record_bank.py` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks: 846,546 decisions and 2,097 cases, 0 different |
 | 8 | **Train from Go's facts.** Both READMEs are updated. | T1 to T3, S1 | New `cmd/trainingfacts`, `internal/bankfiles`. `train.py`, READMEs | The new model is compared with today's, and with one without the chain facts, on banks none has seen |
 
 The APIs that let other systems call the engine come after task 8, as tasks 9 to 16 in [services.md](services.md).
@@ -229,8 +229,7 @@ Details that are easy to get wrong:
 | Check | Result |
 |---|---|
 | Target | 99% of decisions in under 100 ms, not counting the graph's part |
-| Measured | On one Mac, over the 62,612 decisions of the largest recorded bank, one at a time. With the 70 facts, but without the learned model: 99% within 18.5 ms, half within 6.9 ms, the longest 137 ms. Not counting the graph's part: 99% within 16.7 ms, half within 5.4 ms. The rules alone: 99% within 7.8 ms, and 2.3 ms not counting the graph's part. A login: 99% within 0.9 ms |
-| Expected with the model | The time above, and the walk through the trees. Task 8 measures the whole decision again |
+| Measured | On one Mac, over the 62,612 decisions of the largest recorded bank, one at a time. With the learned model: 99% within 19.4 ms, half within 7.2 ms, the longest 241 ms. Not counting the graph's part: 99% within 17.3 ms, half within 5.6 ms, the longest 216 ms. With the 70 facts, but without the learned model: 99% within 18.5 ms, half within 6.9 ms, the longest 137 ms. Not counting the graph's part: 99% within 16.7 ms, half within 5.4 ms. The rules alone: 99% within 7.8 ms, and 2.3 ms not counting the graph's part. A login: 99% within 1.1 ms. Task 8 measures the whole decision again with the model trained from Go's facts |
 | Size | About 440 bytes a payment with its indexes. One million a day is 160 GB a year |
 | Busy accounts | At most 1,000 payments each way. The totals of an account with 200,000 payments took 23 ms at worst |
 | Database down | `FraudService.Check` returns an error and the payment does not go |
@@ -256,7 +255,7 @@ Details that are easy to get wrong:
 | Diagnose before patching | PASS. The cause is state held in maps, and the plan removes it instead of saving copies of it |
 | SQL and transactions | FIXED. Two locks replace one, because two payments by Ada at once could use old totals. One read used a subquery and is now one statement for each account in a batch |
 | Security | PASS. See the table above |
-| Reliability | PASS. The whole decision is far under the target without the model, and is measured with it in task 8 |
+| Reliability | PASS. The whole decision with the model is far under the target |
 | Industry practice | PASS, with one departure explained |
 | Dependency documents | PASS. Every row has a source or a test. The Nigerian Act was read only in summaries, and nothing in this step deletes a record |
 | Reuse | PASS. Each table was compared with an existing one or a simpler option in `decisions.md` |
