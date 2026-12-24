@@ -23,7 +23,7 @@ func LimitsFrom(s settings.Settings) Limits {
 // PassesOn says whether a payment passes on money that had just arrived, going by the payer's latest payments.
 func (l Limits) PassesOn(p model.Payment, latest []model.Movement) bool {
 	for _, m := range latest {
-		if !m.Sent && p.At.Sub(m.At) < l.Within && p.Amount <= m.Amount && exact.ComparePercent(p.Amount, l.Percent, m.Amount) >= 0 {
+		if !m.Sent && !m.At.After(p.At) && p.At.Sub(m.At) < l.Within && p.Amount <= m.Amount && exact.ComparePercent(p.Amount, l.Percent, m.Amount) >= 0 {
 			return true
 		}
 	}
