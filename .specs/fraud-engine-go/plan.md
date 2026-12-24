@@ -192,7 +192,8 @@ Details that are easy to get wrong:
 - "In the last 7 days" includes the exact start; the payment pattern's "last 3 days" does not.
 - `logic/cases` does not read the money received. `ReviewService` adds it to the case.
 - Python's replay turns every time into UTC, and refuses one that does not say how far it is from UTC. `time_zone` is used only for the hour of day.
-- Asking twice about a doubted refusal adds the payment to a waiting review once, and gives the same answer both times.
+- Asking twice about a doubted refusal adds the payment to a waiting review once, and gives the same answer while the same reviews wait. Once a person has answered them, the payment is held instead.
+- A doubted refusal locks the waiting reviews of its two accounts until it is in them, so an answer cannot close one in between.
 - A payment the model holds must also be saved as held, so the model decides before `FraudService` holds the payment.
 - The chain length covers every kind of payment. `PASSED_TO` keeps its own rule: 80% or more of the money, within 3 hours.
 - The chain limits are inclusive: exactly 72 hours, 50% and 105% all count.

@@ -125,8 +125,9 @@ func (c *comparison) compareCase(ctx context.Context, s step, text []byte) error
 	if err != nil {
 		return err
 	}
-	c.compare(text, &state{seconds(found.OpenedAt), seconds(found.WatchedFrom), seconds(found.ReviewAt), found.Received,
-		append([]model.Sign{}, found.Signs...), found.ToCheck}, s.Case)
+	got := state{seconds(found.OpenedAt), seconds(found.WatchedFrom), seconds(found.ReviewAt), found.Received,
+		append([]model.Sign{}, found.Signs...), found.ToCheck}
+	c.compare(text, got.inOneOrder(), s.Case.inOneOrder())
 	c.toCheck += len(found.ToCheck)
 	return nil
 }

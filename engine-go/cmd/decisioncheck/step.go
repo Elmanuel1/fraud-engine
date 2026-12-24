@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"fraudengine/internal/model"
@@ -42,6 +43,12 @@ type state struct {
 	Opened, Watched, Review, Received int64
 	Signs                             []model.Sign
 	ToCheck                           []string
+}
+
+// inOneOrder is needed because Python lists payments of the same second as they arrived, and Go by their id.
+func (s state) inOneOrder() state {
+	s.ToCheck = slices.Sorted(slices.Values(s.ToCheck))
+	return s
 }
 
 func moment(seconds int64) time.Time { return time.Unix(seconds, 0).UTC() }

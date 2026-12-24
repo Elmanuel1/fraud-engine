@@ -10,26 +10,33 @@ import (
 )
 
 // ShowDoubted adds a refused payment to the reviews of its two accounts that wait for a person. It is false when none waits.
-func (r *ReviewRepository) ShowDoubted(ctx context.Context, p model.Payment) (bool, error) {
-	rows, err := r.db.Query(ctx, `SELECT review_id FROM reviews WHERE account_id = ANY($1) AND verdict IS NULL`, []string{p.Source, p.Dest})
+func (r *ReviewRepository) ShowDoubted(ctx context.Context, p model.Payment) (shown bool, err error) {
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		reviews, err := lockWaiting(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		shown = len(reviews) > 0
+		b := &pgx.Batch{}
+		for _, review := range reviews {
+			b.Queue(`INSERT INTO doubted_payments (review_id, payment_id, added_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, review, p.Txn, p.At)
+		}
+		return run(ctx, tx, b)
+	})
 	if err != nil {
-		return false, fmt.Errorf("find who looks at payment %s: %w", p.Txn, err)
-	}
-	reviews, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return false, fmt.Errorf("find who looks at payment %s: %w", p.Txn, err)
-	}
-	if len(reviews) == 0 {
-		return false, nil
-	}
-	b := &pgx.Batch{}
-	for _, review := range reviews {
-		b.Queue(`INSERT INTO doubted_payments (review_id, payment_id, added_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, review, p.Txn, p.At)
-	}
-	if err := run(ctx, r.db, b); err != nil {
 		return false, fmt.Errorf("show payment %s to a person: %w", p.Txn, err)
 	}
-	return true, nil
+	return shown, nil
+}
+
+// lockWaiting makes an answer to these reviews wait until the payment is in them. FOR SHARE lets other payments go on,
+// and skips a review that was answered while this waited for it.
+func lockWaiting(ctx context.Context, tx pgx.Tx, p model.Payment) ([]int64, error) {
+	rows, err := tx.Query(ctx, `SELECT review_id FROM reviews WHERE account_id = ANY($1) AND verdict IS NULL FOR SHARE`, []string{p.Source, p.Dest})
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
 // Doubted gives the payments to check in the waiting review of each account, oldest first.
