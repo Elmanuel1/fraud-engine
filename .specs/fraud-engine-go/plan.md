@@ -174,7 +174,7 @@ Each task leaves every existing check passing. The first six change no decision 
 | 5, done | **The graph's own lists go, and ordinary payments leave the graph.** Reports and latest payments come from the database, and phones and owners from the graph. | M1, M2, M12, S1 | `internal/logic/suspicion`, `internal/repository/{graph,graph_nodes,latest,reports}.go`, `internal/service/connections.go`, `cmd/graphcheck`, `cmd/decisioncheck`. `PAID` also goes from Python's `graph.py`, `test_engine.py` and `README.md` | All 14 recorded banks match with a new engine for every step. Two servers work. Speed is measured |
 | 6, done | **Go makes the 70 facts**, three of them about chains. No decision uses them. | L5, S2 | `internal/logic/facts`, `internal/repository/around.go`, `internal/service/facts.go`, `internal/model/around.go`, `cmd/decisioncheck`. New settings in both `defaults.toml`. `chains.py`, `history.py`, `trails.py`, `replay.py`, `tests/record_bank.py` | Every fact matches Python as a 32-bit number on all 14 recorded banks, and no action, score, reason or case differs |
 | 7, done | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | `internal/logic/scoring/{model,judge}.go`, `internal/logic/learned/{settings,probability}.go`, `internal/repository/doubted.go`, `internal/service/{fraud,services,settings_in_use,reviews}.go`, `cmd/decisioncheck`, `tests/record_bank.py` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks: 846,546 decisions and 2,097 cases, 0 different |
-| 8 | **Train from Go's facts.** Both READMEs are updated. | T1 to T3, S1 | New `cmd/trainingfacts`, `internal/bankfiles`. `train.py`, READMEs | The new model is compared with today's, and with one without the chain facts, on banks none has seen |
+| 8, done | **Train from Go's facts.** Both READMEs are updated. | T1 to T3, S1 | New `cmd/trainingfacts`, `internal/bankfiles`. `train.py`, `replay.py`, `settings.py`, `model.json`, `cmd/decisioncheck`, READMEs, `test_train.py`, `test_learning.py` | Go's facts equal Python's as 32-bit numbers, and give the same training examples, on all 24 training banks. The new model is [compared](dependencies.md#do-chains-loops-and-groups-catch-more-fraud) with one without the chain facts, on 12 banks none has seen. All 14 recorded banks match |
 
 The APIs that let other systems call the engine come after task 8, as tasks 9 to 16 in [services.md](services.md).
 
@@ -197,7 +197,9 @@ Details that are easy to get wrong:
 - A payment the model holds must also be saved as held, so the model decides before `FraudService` holds the payment.
 - The chain length covers every kind of payment. `PASSED_TO` keeps its own rule: 80% or more of the money, within 3 hours.
 - The chain limits are inclusive: exactly 72 hours, 50% and 105% all count.
-- A model file names the facts it reads, so a model trained on the 67 still works when Go makes 70.
+- A model file names the facts it reads, so a model that reads fewer facts than Go makes still works.
+- The facts command asks about unpaid payments too, because the engine can put their accounts on watch. It writes no facts for them.
+- The order of the facts changes the trees, even with the same random start. The facts file lists them by name, in alphabetical order.
 - Every login asks the graph to add its phone, because the engine keeps no list of the phones it added.
 - The latest 50 payments go by the time of the payment, in and out together, and only transfers and cash withdrawals. The existing indexes give them in 0.2 ms for an account with 200,000 payments. Going by arrival took 73 ms on average, and 194 ms at worst.
 - An account's reports count after an honest answer too. The watchlist counts as one more, except in `Findings.Reports`.

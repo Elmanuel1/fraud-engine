@@ -47,7 +47,18 @@ The same model as `train.py`, with facts added from a graph of every payment. Ou
 
 - The three facts lower the number of honest payments stopped. The change in missed fraud is within the spread between runs.
 - The simulated banks move stolen money at most three times, so only IBM's data tests longer chains.
-- The three facts were chosen after the first results were seen. Task 8 tests them again.
+- The three facts were chosen after these results were seen, so the next table judges them on 12 other banks.
+
+These models were trained on the same 24 banks, and judged on 12 banks that no model or choice had seen: 4,951 frauds and 695,543 honest payments. The rows with a range are 5 runs that differ only in the random start.
+
+| Model | Fraud missed | Honest stopped | Honest warned | Fraud neither stopped nor warned about |
+|---|---|---|---|---|
+| Trained from Python's facts, 67 facts | 82 | 169 | 1,782 | 6 |
+| 67 facts, 5 runs: average (lowest to highest) | 80 (73 to 89) | 167 (165 to 169) | 1,844 (1,789 to 1,896) | 8 (7 to 9) |
+| 70 facts, 5 runs: average (lowest to highest) | 79 (77 to 80) | 149 (139 to 160) | 1,740 (1,689 to 1,783) | 6 (4 to 7) |
+| **`model.json`, 70 facts** | 76 | 150 | 1,736 | 8 |
+
+- The chain facts lower the number of honest payments stopped: every run with them stops fewer than every run without. The change in missed fraud is within the spread between runs.
 
 ## pgx v5.13 (Go's PostgreSQL client)
 
@@ -65,10 +76,10 @@ The same model as `train.py`, with facts added from a graph of every payment. Ou
 | S2 | Limit | "there are no supported ways to load a model trained with a different version of scikit-learn". A JSON file has no such tie. | Same page | ✅ |
 | S3 | Edge case | Facts are "converted to dtype=np.float32" before they are compared. | [RandomForestClassifier](https://scikit-learn.org/1.10/modules/generated/sklearn.ensemble.RandomForestClassifier.html) | ✅ |
 | S4 | Behaviour | The probability is the "mean predicted class probabilities of the trees in the forest". | Same page | ✅ |
-| S5 | Size | `model.json` has 150 trees, 197,116 nodes and 67 facts, in 6.2 MB. No threshold is infinite or not a number. A child always comes after its parent; a leaf has -1 for both children. | Probe | ✅ |
+| S5 | Size | `model.json` has 150 trees, 198,642 nodes and 70 facts, in 6.2 MB. No threshold is infinite or not a number. A child always comes after its parent; a leaf has -1 for both children. | Probe | ✅ |
 | S6 | Behaviour | Go and plain Python gave the same probability as scikit-learn for 4,000 of 4,000 payments. Rules: round facts to float32, compare `<=` with the float64 threshold, true goes left, take the leaf's stored fraud share as it is, add the trees in order. Dividing the share by the sum of both shares changes the last digit, and so does Python's `sum()`. | Probe | ✅ |
 
-`model.json` was trained on 24 simulated banks. On 12 banks it had not seen, it missed 81 of 5,152 frauds and stopped 143 of 695,739 honest payments.
+`model.json` was trained on 24 simulated banks. On 12 banks it had not seen, it missed 76 of 4,951 frauds and stopped 150 of 695,543 honest payments.
 
 ## Go 1.26
 
