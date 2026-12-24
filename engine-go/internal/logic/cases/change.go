@@ -41,6 +41,9 @@ func (c *Change) watch(at time.Time, seen model.Seen) {
 	if len(fresh) == 0 {
 		return
 	}
+	if !c.Exists() {
+		c.OpenedAt = at
+	}
 	see(c.Case, at, seen.Sign)
 	// A payment can give a sign and be reported later, so its id alone would not be unique.
 	c.count(at, c.Background, seen.Kind+" "+fresh[0])

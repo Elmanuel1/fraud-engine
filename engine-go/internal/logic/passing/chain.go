@@ -4,6 +4,7 @@ package passing
 import (
 	"time"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 )
@@ -24,7 +25,7 @@ func ChainLimitsFrom(s settings.Settings) ChainLimits {
 func (l ChainLimits) Length(amount int64, arrived []model.Arrived) int {
 	longest := 0
 	for _, a := range arrived {
-		if amount*100 >= a.Amount*l.LeastPercent && amount*100 <= a.Amount*l.MostPercent {
+		if exact.ComparePercent(amount, l.LeastPercent, a.Amount) >= 0 && exact.ComparePercent(amount, l.MostPercent, a.Amount) <= 0 {
 			longest = max(longest, a.ChainLength)
 		}
 	}

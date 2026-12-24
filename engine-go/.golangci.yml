@@ -26,7 +26,7 @@ linters:
     depguard:
       rules:
         controller:
-          files: ["**/internal/controller/**/*.go", "!$test"]
+          files: ["**/internal/controller/*.go", "**/internal/controller/**/*.go", "!$test"]
           list-mode: lax
           allow:
             - fraudengine/internal/controller
@@ -36,7 +36,7 @@ linters:
             - pkg: fraudengine
               desc: a controller calls a service, never the logic or the database code
         service:
-          files: ["**/internal/service/**/*.go", "!$test"]
+          files: ["**/internal/service/*.go", "**/internal/service/**/*.go", "!$test"]
           list-mode: lax
           allow:
             - fraudengine/internal/repository$
@@ -46,7 +46,7 @@ linters:
             - pkg: fraudengine
               desc: a service uses logic, repository and model, and is given its graph database
         repository:
-          files: ["**/internal/repository/**/*.go", "!$test"]
+          files: ["**/internal/repository/*.go", "**/internal/repository/**/*.go", "!$test"]
           list-mode: lax
           allow:
             - fraudengine/internal/model
@@ -54,7 +54,7 @@ linters:
             - pkg: fraudengine
               desc: a repository reads and saves what is in model, and works nothing out
         logic:
-          files: ["**/internal/logic/**/*.go"]
+          files: ["**/internal/logic/*.go", "**/internal/logic/**/*.go"]
           list-mode: lax
           allow:
             - fraudengine/internal/logic
@@ -63,7 +63,7 @@ linters:
             - pkg: fraudengine
               desc: logic works things out from what it is given, and never reads or saves
         model:
-          files: ["**/internal/model/**/*.go"]
+          files: ["**/internal/model/*.go", "**/internal/model/**/*.go"]
           list-mode: lax
           allow:
             - fraudengine/internal/model

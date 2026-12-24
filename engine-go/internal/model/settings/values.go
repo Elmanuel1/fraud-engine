@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // From makes settings of values that logic/choices has checked, in the same sections as defaults.toml.
@@ -12,7 +13,7 @@ func From(values map[string]any) (Settings, error) {
 	if err != nil {
 		return Settings{}, fmt.Errorf("read the settings: %w", err)
 	}
-	settings := Settings{values: values}
+	settings := Settings{values: copied(values)}
 	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&settings); err != nil {
@@ -30,9 +31,13 @@ func (s Settings) MarshalJSON() ([]byte, error) { return json.Marshal(s.values) 
 func copied(values map[string]any) map[string]any {
 	copies := make(map[string]any, len(values))
 	for name, value := range values {
-		copies[name] = value
-		if section, ok := value.(map[string]any); ok {
-			copies[name] = copied(section)
+		switch value := value.(type) {
+		case map[string]any:
+			copies[name] = copied(value)
+		case []any:
+			copies[name] = slices.Clone(value)
+		default:
+			copies[name] = value
 		}
 	}
 	return copies
