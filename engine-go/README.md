@@ -33,17 +33,17 @@ Each repository has the same name as what it saves: `CustomerRepository`, `Payme
 | Folder in `logic` | Question it answers | Start with |
 |---|---|---|
 | `rules` | Is it suspicious? | `rulebook.go`, which lists every rule |
-| `scoring` | What does the bank do with the payment? | `judge.go` |
+| `scoring` | What does the bank do with the payment, and what does the learned model change? | `judge.go`, `model.go` |
 | `suspicion` | Which connected accounts are suspicious, and do they form a ring? | `accounts.go` |
 | `passing` | Is this money passed on, and how long is the chain? | `passing.go` |
 | `cases` | Which accounts are watched, and which does a person check? | `case.go` |
 | `choices` | What did the bank choose? | `defaults.toml`, which explains every value |
-| `facts` | Which numbers describe the payment to the learned model? No decision uses them yet | `facts.go` |
-| `learned` | How likely is fraud, going by past fraud? Nothing asks it yet | `probability.go` |
+| `facts` | Which numbers describe the payment to the learned model? | `facts.go` |
+| `learned` | How likely is fraud, going by past fraud? | `probability.go` |
 | `exact` | How do two amounts compare, however large they are? | `exact.go` |
 | `wording` | How is an amount written? | `thousands.go` |
 
-Go reads the learned model, but decisions do not use it yet: only Python's do. Training stays in Python.
+Training the learned model stays in Python.
 
 ## Follow one payment
 
@@ -57,12 +57,33 @@ Ada's SIM was swapped this morning. Now 200,000 naira leaves her account.
    bank changed them.
 4. `logic/scoring` adds the points up, separately for a takeover, a mule and a scam. It takes the highest, and allows
    the payment, asks for proof, holds it or refuses it.
-5. If the money leaves, `PaymentService.Record` in `service/payments.go` saves it. Money passed on quickly also goes into
+5. When the engine has a learned model, it can change that answer. See the next part.
+6. If the money leaves, `PaymentService.Record` in `service/payments.go` saves it. Money passed on quickly also goes into
    the graph. The rules then look for warning signs on the account that received it.
 
-## The facts for the learned model
+## The learned model
 
-`FraudService.CheckWithFacts` decides as `Check` does, and also gives 70 numbers about the payment. `service/facts.go`
+`service.Open` is given a model, or none: then the rules decide alone. `learned.Load` reads the file. `logic/scoring/model.go`
+says what the model may change. The percentages are in `[learned_model]`:
+
+| The rules say | The model finds fraud | Then |
+|---|---|---|
+| Allow, or ask for proof | 55% likely or more | The payment is held |
+| Hold | Less than 40% likely | The customer is asked for proof |
+| Refuse | Less than 40% likely | The payment is held for a person. If a person must already look at one of the two accounts, the customer is asked for proof, and that person sees the payment in `Case.ToCheck` |
+
+A payment that still goes ahead, with or without proof, carries a warning (`Decision.Warn`) from 15% up. The model's
+percentage is in the reasons whenever it changed the action.
+
+- The engine does not open with a broken model file, or with a model that needs a fact it cannot make.
+- Approved settings that take away a fact the model reads are not used. The engine goes on with the earlier ones and logs
+  one `ERROR`.
+- Settings that differ from those the model learned with are used, and a `WARN` names them. Train the model again.
+
+## The facts the model reads
+
+`FraudService.CheckWithFacts` decides as `Check` does, and also gives 70 numbers about the payment. `Check` makes them
+only when there is a model. `service/facts.go`
 reads what they need after the rules have answered, and before the payment is saved. `logic/facts` works them out:
 
 | File | Which facts |
@@ -156,7 +177,8 @@ which the tests start for themselves and remove afterwards. The graph library in
 ## Check it against Python
 
 `cmd/decisioncheck`, `cmd/rulecheck` and `cmd/graphcheck` replay recorded Python answers and count the differences.
-`decisioncheck` replays a whole bank from start to finish, and compares every decision, case and fact. There must be none. It sends every
+`decisioncheck` replays a whole bank from start to finish, and compares every decision, case and fact. With `FRAUD_MODEL_FILE`, it also compares the probability,
+the warnings and the payments to check. There must be none. It sends every
 customer, event and payment twice, starts a new engine for each step so that nothing can depend on memory, works out
 again what was saved with each payment, and shows how long decisions, with their facts, and logins took, also not counting the graph's part. It
 and `graphcheck` start a PostgreSQL of their own. Run them from `engine-go`,

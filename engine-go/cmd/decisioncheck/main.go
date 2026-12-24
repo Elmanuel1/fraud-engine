@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 
 	"fraudengine/internal/logic/choices"
+	"fraudengine/internal/logic/learned"
+	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 	"fraudengine/internal/postgrestest"
 	"fraudengine/internal/repository"
@@ -20,13 +22,13 @@ import (
 )
 
 func main() {
-	if err := check(os.Args[1], os.Getenv("FRAUD_SETTINGS_FILE"), "flyway"); err != nil {
+	if err := check(os.Args[1], os.Getenv("FRAUD_SETTINGS_FILE"), os.Getenv("FRAUD_MODEL_FILE"), "flyway"); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func check(path, settingsFile, migrations string) (err error) {
+func check(path, settingsFile, modelFile, migrations string) (err error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -36,10 +38,14 @@ func check(path, settingsFile, migrations string) (err error) {
 	if err != nil {
 		return err
 	}
-	return postgrestest.Run(migrations, func(db postgrestest.Database) error { return replay(file, filepath.Base(path), s, db) })
+	m, err := learned.Load(modelFile)
+	if err != nil {
+		return err
+	}
+	return postgrestest.Run(migrations, func(db postgrestest.Database) error { return replay(file, filepath.Base(path), s, m, db) })
 }
 
-func replay(file io.Reader, name string, s settings.Settings, db postgrestest.Database) error {
+func replay(file io.Reader, name string, s settings.Settings, m *model.Forest, db postgrestest.Database) error {
 	connections, err := ladybug.Open(":memory:")
 	if err != nil {
 		return err
@@ -47,9 +53,9 @@ func replay(file io.Reader, name string, s settings.Settings, db postgrestest.Da
 	defer connections.Close()
 	timed := &timedGraph{GraphDatabase: connections}
 	start := func() service.Services {
-		return service.New(s, repository.New(db.Engine, timed))
+		return service.New(s, repository.New(db.Engine, timed), m)
 	}
-	ctx, c := context.Background(), newComparison(start, timed)
+	ctx, c := context.Background(), newComparison(start, timed, m)
 	lines := bufio.NewScanner(file)
 	lines.Buffer(nil, 1<<20)
 	for lines.Scan() {

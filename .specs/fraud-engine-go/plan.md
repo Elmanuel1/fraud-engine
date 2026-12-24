@@ -130,7 +130,7 @@ Reads for one decision go together in a `pgx.Batch`. No statement has a subquery
 
 | Call | PostgreSQL | Graph |
 |---|---|---|
-| `FraudService.Check` | One batch: both customers, events, totals, signs and reviews, and the first payment ever. For each group of connected accounts: one batch for their latest payments, and one read for their reports. With the facts, three batches for the money trail, each followed by one for the signs of the accounts it found; the first also reads the payments behind the chain facts. If there is a new sign or a doubted payment: one transaction. | Connections of both accounts. With the facts, also how many accounts the owner of each has |
+| `FraudService.Check` | One batch: both customers, events, totals, signs and reviews, and the first payment ever. For each group of connected accounts: one batch for their latest payments, and one read for their reports. With the facts, three batches for the money trail, each followed by one for the signs of the accounts it found; the first also reads the payments behind the chain facts. If there is a new sign: one transaction. If the model doubts a refusal: the reviews that wait for the two accounts, and one row for each. | Connections of both accounts. With the facts, also how many accounts the owner of each has |
 | `PaymentService.Record` | Read the payment by id, and stop if it is saved. Read what the payer received in the last 72 hours. After the graph, if it is called: one transaction that saves the payment, signs and review. | Writes only when money was passed on quickly: `MERGE` both accounts and `PASSED_TO`. For a large enough transfer, it reads whether the receiver shares a phone and how many accounts the owner has |
 | `PaymentService.Reported` | Read the payment. One transaction for the sign and review. | Cut the victim's connection, as today. Safe to repeat |
 | `CustomerService.Listed` | One transaction for the sign and review | None |
@@ -173,12 +173,12 @@ Each task leaves every existing check passing. The first six change no decision 
 | 4, done | **Signs and reviews come from the database.** An answer needs a name and a reason. | M1, M3, M5, M6, M8, M9, M10 | `internal/logic/cases`, `internal/repository/reviews.go`, `internal/service/{reviews,warning_signs,reports}.go` | All cases match. Two servers add a sign at once |
 | 5, done | **The graph's own lists go, and ordinary payments leave the graph.** Reports and latest payments come from the database, and phones and owners from the graph. | M1, M2, M12, S1 | `internal/logic/suspicion`, `internal/repository/{graph,graph_nodes,latest,reports}.go`, `internal/service/connections.go`, `cmd/graphcheck`, `cmd/decisioncheck`. `PAID` also goes from Python's `graph.py`, `test_engine.py` and `README.md` | All 14 recorded banks match with a new engine for every step. Two servers work. Speed is measured |
 | 6, done | **Go makes the 70 facts**, three of them about chains. No decision uses them. | L5, S2 | `internal/logic/facts`, `internal/repository/around.go`, `internal/service/facts.go`, `internal/model/around.go`, `cmd/decisioncheck`. New settings in both `defaults.toml`. `chains.py`, `history.py`, `trails.py`, `replay.py`, `tests/record_bank.py` | Every fact matches Python as a 32-bit number on all 14 recorded banks, and no action, score, reason or case differs |
-| 7 | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | New `internal/logic/scoring/model.go`, `internal/logic/cases/doubted.go`. `judge.go`, `service/{fraud,settings_in_use}.go`, `logic/cases/case.go` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks |
+| 7, done | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | `internal/logic/scoring/{model,judge}.go`, `internal/logic/learned/{settings,probability}.go`, `internal/repository/doubted.go`, `internal/service/{fraud,services,settings_in_use,reviews}.go`, `cmd/decisioncheck`, `tests/record_bank.py` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks |
 | 8 | **Train from Go's facts.** Both READMEs are updated. | T1 to T3, S1 | New `cmd/trainingfacts`, `internal/bankfiles`. `train.py`, READMEs | The new model is compared with today's, and with one without the chain facts, on banks none has seen |
 
 The APIs that let other systems call the engine come after task 8, as tasks 9 to 16 in [services.md](services.md).
 
-The recorder is `tests/record_bank.py`. It records decisions, cases and facts. Task 7 adds the probability, the warning and the payments to check. New settings change the settings version, so the fixtures are recorded again whenever a setting is added.
+The recorder is `tests/record_bank.py`. It records decisions, warnings, cases and facts and, with a model, the probability and the payments to check. New settings change the settings version, so the fixtures are recorded again whenever a setting is added.
 
 Details that are easy to get wrong:
 
@@ -192,6 +192,7 @@ Details that are easy to get wrong:
 - "In the last 7 days" includes the exact start; the payment pattern's "last 3 days" does not.
 - `logic/cases` does not read the money received. `ReviewService` adds it to the case.
 - Python's replay turns every time into UTC, and refuses one that does not say how far it is from UTC. `time_zone` is used only for the hour of day.
+- Asking twice about a doubted refusal adds the payment to a waiting review once, and gives the same answer both times.
 - A payment the model holds must also be saved as held, so the model decides before `FraudService` holds the payment.
 - The chain length covers every kind of payment. `PASSED_TO` keeps its own rule: 80% or more of the money, within 3 hours.
 - The chain limits are inclusive: exactly 72 hours, 50% and 105% all count.

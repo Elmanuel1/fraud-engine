@@ -13,12 +13,13 @@ import (
 // Judge decides with one version of the settings.
 type Judge struct {
 	levels             settings.Decisions
+	learned            settings.LearnedModel
 	controlSignsToStop int
 	fingerprint        string
 }
 
 func NewJudge(s settings.Settings) Judge {
-	return Judge{s.Decisions, s.Combining.ControlSignsToStop, choices.Fingerprint(s)}
+	return Judge{s.Decisions, s.LearnedModel, s.Combining.ControlSignsToStop, choices.Fingerprint(s)}
 }
 
 // Decide goes by the kind of fraud with the highest score.

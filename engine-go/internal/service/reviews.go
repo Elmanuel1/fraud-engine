@@ -61,8 +61,12 @@ func (s *ReviewService) list(ctx context.Context, accounts []string) (listed []*
 	if err != nil {
 		return nil, err
 	}
+	doubted, err := s.signs.reviews.Doubted(ctx, accounts)
+	if err != nil {
+		return nil, err
+	}
 	for _, one := range listed {
-		one.Received = received[one.Account]
+		one.Received, one.ToCheck = received[one.Account], doubted[one.Account]
 	}
 	return listed, nil
 }

@@ -23,7 +23,7 @@ var signed = time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
 func newBank(s settings.Settings, db postgrestest.Database, connections repository.GraphDatabase) bankWithGraph {
 	known := repository.New(db.Engine, connections)
-	return bankWithGraph{known, service.NewConnections(s, known), service.New(s, known).Customers}
+	return bankWithGraph{known, service.NewConnections(s, known), service.New(s, known, nil).Customers}
 }
 
 func (b bankWithGraph) pay(ctx context.Context, p model.Payment) error {

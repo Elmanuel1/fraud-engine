@@ -33,7 +33,7 @@ func newTown(t *testing.T, connections repository.GraphDatabase) *town {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return townWith(t, service.New(s, nothingYet(t, connections)))
+	return townWith(t, service.New(s, nothingYet(t, connections), nil))
 }
 
 // nothingYet is a bank where nothing has happened.

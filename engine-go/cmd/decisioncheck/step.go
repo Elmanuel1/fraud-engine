@@ -32,6 +32,8 @@ type step struct {
 	Facts   []float32       `json:"facts"` // in the order of the names, which come first in the file
 	Names   []string        `json:"names"`
 
+	Probability *float64 `json:"probability"` // only when the bank was recorded with a model
+
 	Case *state `json:"case"`
 }
 
@@ -39,6 +41,7 @@ type step struct {
 type state struct {
 	Opened, Watched, Review, Received int64
 	Signs                             []model.Sign
+	ToCheck                           []string
 }
 
 func moment(seconds int64) time.Time { return time.Unix(seconds, 0).UTC() }

@@ -14,7 +14,7 @@ import (
 // another is a second server of the same bank: it uses the same databases, and has seen nothing itself.
 func (w *town) another(connections repository.GraphDatabase) *town {
 	w.Helper()
-	return &town{T: w.T, Services: service.New(defaults(w.T), known(connections)), payments: w.payments + 1000}
+	return &town{T: w.T, Services: service.New(defaults(w.T), known(connections), nil), payments: w.payments + 1000}
 }
 
 func TestAnotherServerKnowsTheConnections(t *testing.T) {

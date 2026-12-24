@@ -19,6 +19,7 @@ type Case struct {
 	Received    int64     // since the first sign, in the small unit of the currency
 	Signs       []Sign    // one of each kind, oldest first
 	Verdict     Verdict
+	ToCheck     []string // payments the rules refused and the learned model doubted, for the person who answers
 
 	Background []Sign        // facts that count only next to a strong sign
 	Considered map[Clue]bool // kept after an answer, so a cleared account needs something new

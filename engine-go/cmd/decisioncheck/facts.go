@@ -1,6 +1,10 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"fraudengine/internal/logic/learned"
+)
 
 // compareFacts goes by the 32-bit numbers, which are what the model reads.
 func (c *comparison) compareFacts(s step, got map[string]float64) error {
@@ -15,4 +19,18 @@ func (c *comparison) compareFacts(s step, got map[string]float64) error {
 		}
 	}
 	return nil
+}
+
+func (c *comparison) compareProbability(s step, facts map[string]float64) error {
+	if (c.learned == nil) != (s.Probability == nil) {
+		return fmt.Errorf("payment %s: Go and Python must both have a model, or neither", s.Txn)
+	}
+	if c.learned == nil {
+		return nil
+	}
+	got, err := learned.Probability(c.learned, facts)
+	if err == nil && got != *s.Probability {
+		c.differs(fmt.Sprintf("payment %s, probability: %v in Python", s.Txn, *s.Probability), got)
+	}
+	return err
 }

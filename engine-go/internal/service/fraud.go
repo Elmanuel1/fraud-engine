@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"fraudengine/internal/logic/cases"
+	"fraudengine/internal/logic/learned"
 	"fraudengine/internal/logic/rules"
 	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
@@ -35,6 +36,10 @@ func (notHeld) Hold(context.Context, model.Payment, model.Decision, settings.Set
 
 // Check says what the bank should do with a payment, before the money leaves. After an error, the payment must not go.
 func (f *FraudService) Check(ctx context.Context, p model.Payment) (model.Decision, error) {
+	if f.now.learned != nil {
+		decision, _, err := f.CheckWithFacts(ctx, p)
+		return decision, err
+	}
 	f.now.follow(ctx)
 	found, _, err := f.evidence(ctx, p)
 	if err != nil {
@@ -44,7 +49,7 @@ func (f *FraudService) Check(ctx context.Context, p model.Payment) (model.Decisi
 	return decision, f.hold(ctx, p, decision)
 }
 
-// CheckWithFacts also gives the numbers that describe the payment to the learned model. The decision is the same.
+// CheckWithFacts also gives the numbers that describe the payment to the learned model. It decides as Check does.
 func (f *FraudService) CheckWithFacts(ctx context.Context, p model.Payment) (model.Decision, map[string]float64, error) {
 	f.now.follow(ctx)
 	found, sender, err := f.evidence(ctx, p)
@@ -55,8 +60,28 @@ func (f *FraudService) CheckWithFacts(ctx context.Context, p model.Payment) (mod
 	if err != nil {
 		return model.Decision{}, nil, err
 	}
-	decision := f.now.judge.Decide(found)
+	decision, err := f.decide(ctx, p, found, facts)
+	if err != nil {
+		return model.Decision{}, nil, err
+	}
 	return decision, facts, f.hold(ctx, p, decision)
+}
+
+// decide lets the learned model, when there is one, change what the rules say.
+func (f *FraudService) decide(ctx context.Context, p model.Payment, found model.Evidence, facts map[string]float64) (model.Decision, error) {
+	decision := f.now.judge.Decide(found)
+	if f.now.learned == nil {
+		return decision, nil
+	}
+	probability, err := learned.Probability(f.now.learned, facts)
+	if err != nil {
+		return decision, err
+	}
+	inReview := false
+	if f.now.judge.IsDoubtedRefusal(decision, probability) {
+		inReview, err = f.signs.reviews.ShowDoubted(ctx, p)
+	}
+	return f.now.judge.WithModel(decision, probability, inReview), err
 }
 
 // hold saves a payment that must wait for a person. Asking about the same payment twice saves it once.

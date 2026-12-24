@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -22,11 +23,14 @@ type comparison struct {
 	differ          int
 	names           []string
 	facts           int
+	learned         *model.Forest
+	warnings        int
+	toCheck         int
 }
 
 // newComparison starts an engine for every step, so an engine that remembers something itself decides differently.
-func newComparison(start func() service.Services, g *timedGraph) *comparison {
-	return &comparison{start: start, graph: g, actions: map[model.Action]int{}, saved: newSavedCheck()}
+func newComparison(start func() service.Services, g *timedGraph, m *model.Forest) *comparison {
+	return &comparison{start: start, graph: g, learned: m, actions: map[model.Action]int{}, saved: newSavedCheck()}
 }
 
 // twice repeats a call, because a bank does so after a lost connection. The second one must change nothing.
@@ -96,7 +100,10 @@ func (c *comparison) decision(ctx context.Context, s step, text []byte) error {
 	c.actions[got.Action]++
 	got.Reasons = append([]string{}, got.Reasons...)
 	c.compare(text, &got, s.Want)
-	return c.compareFacts(s, facts)
+	if got.Warn {
+		c.warnings++
+	}
+	return errors.Join(c.compareFacts(s, facts), c.compareProbability(s, facts))
 }
 
 func (c *comparison) compare(text []byte, got, want any) {
@@ -118,7 +125,8 @@ func (c *comparison) compareCase(ctx context.Context, s step, text []byte) error
 		return err
 	}
 	c.compare(text, &state{seconds(found.OpenedAt), seconds(found.WatchedFrom), seconds(found.ReviewAt), found.Received,
-		append([]model.Sign{}, found.Signs...)}, s.Case)
+		append([]model.Sign{}, found.Signs...), found.ToCheck}, s.Case)
+	c.toCheck += len(found.ToCheck)
 	return nil
 }
 
@@ -130,7 +138,8 @@ func seconds(at time.Time) int64 {
 }
 
 func (c *comparison) report(ctx context.Context, name string) error {
-	fmt.Printf("%s: %d payments, %d cases, %d facts, %d different; decisions: %v\n", name, c.payments, c.cases, c.facts, c.differ, c.actions)
+	fmt.Printf("%s: %d payments, %d cases, %d facts, %d different; decisions: %v, %d warnings, %d payments to check\n",
+		name, c.payments, c.cases, c.facts, c.differ, c.actions, c.warnings, c.toCheck)
 	c.decisions.report("decision")
 	c.logins.report("login")
 	all, err := c.start().Reviews.Cases(ctx)

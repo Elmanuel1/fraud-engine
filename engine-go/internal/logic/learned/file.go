@@ -14,8 +14,11 @@ import (
 
 const none = -1
 
-// Load reads a file made by fraudengine.train, and refuses one that is broken.
+// Load reads a file made by fraudengine.train, and refuses one that is broken. Without a path there is no model.
 func Load(path string) (*model.Forest, error) {
+	if path == "" {
+		return nil, nil
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot use the model file: %w", err)
