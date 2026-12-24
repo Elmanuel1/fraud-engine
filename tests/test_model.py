@@ -36,7 +36,8 @@ class ModelFileTest(unittest.TestCase):
             "an empty tree": content(left=[], right=[], fact=[], threshold=[], fraud=[]), "a short list": content(fraud=[0.5]),
             "a child before its parent": content(left=[0, -1, -1]), "a child outside the tree": content(right=[3, -1, -1]),
             "half a leaf": content(left=[-1, -1, -1]), "a fact it does not name": content(fact=[1, -1, -1]),
-            "more than certain": content(fraud=[0.5, 0.1, 1.5]), "no number": content(threshold=[float("nan"), 0, 0]),
+            "half a fact": content(fact=[0.5, -1, -1]), "half a child": content(left=[1.5, -1, -1]),
+            "true for a fact": content(fact=[False, -1, -1]), "more than certain": content(fraud=[0.5, 0.1, 1.5]), "no number": content(threshold=[float("nan"), 0, 0]),
             "text for a number": content(fraud=[0.5, 0.1, "x"]), "not JSON": "{", "a list": []}
         for name, value in broken.items():
             with self.subTest(name), self.assertRaisesRegex(ModelError, "model.json"):
@@ -48,6 +49,11 @@ class ModelFileTest(unittest.TestCase):
 
 
 class ScikitLearnTest(unittest.TestCase):
+    def test_only_frauds_or_only_honest_payments_teach_nothing(self):
+        for rows in ([], [({"a": 1}, 1)] * 9, [({"a": 1}, 0)] * 9):
+            with self.assertRaisesRegex(ValueError, "both frauds and honest payments"):
+                learn(rows)
+
     def test_the_answers_are_the_same_as_scikit_learns(self):
         from sklearn.ensemble import RandomForestClassifier
         random = numpy.random.default_rng(0)

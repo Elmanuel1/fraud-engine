@@ -6,6 +6,7 @@ from collections import namedtuple
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
 DEFAULTS = Path(__file__).with_name("defaults.toml")
@@ -20,7 +21,7 @@ RANGES = [("decisions.verify_at", 10, 100), ("decisions.hold_at", 30, 100), ("de
           ("money_chain.most_percent", 100, 200),
           ("graph.recent_payments", 10, 1_000), ("graph.links_of_each_kind", 1, 50), ("graph.largest_ring", 2, 500),
           ("points", 0, 100), ("percent", 0, 100), ("hours", 1, 24 * 90), ("days", 1, 366), ("years", 1, 100),
-          ("amount", 0, 1_000_000_000), ("", 1, 1_000)]
+          ("payment_pattern.steadying_amount", 1, 1_000_000_000), ("amount", 0, 1_000_000_000), ("", 1, 1_000)]
 
 
 class SettingsError(ValueError):
@@ -29,7 +30,7 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True)
 class Settings:
-    values: dict
+    values: MappingProxyType
     version: str  # the same values always give the same version
     sections: tuple
 
@@ -41,7 +42,7 @@ class Settings:
 
     def read_by_model(self):
         """{name: value} of everything that changes the numbers a learned model reads."""
-        return {name: value for name, value in _flat(self.values) if name.split(".")[0] not in NOT_READ_BY_MODEL}
+        return {name: list(value) if isinstance(value, tuple) else value for name, value in _flat(self.values) if name.split(".")[0] not in NOT_READ_BY_MODEL}
 
 
 def load_settings(path=None):
@@ -68,7 +69,7 @@ def with_changes(changes):
     if problems:
         raise SettingsError("; ".join(problems))
     version = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()[:12]
-    return Settings(values, version, _freeze("Settings", values))
+    return Settings(_read_only(values), version, _freeze("Settings", values))
 
 
 def rules_that_stop_alone(settings):
@@ -86,7 +87,7 @@ def _merge(values, changes, where=""):
             problems.append(f"{name} is not a setting")
         elif isinstance(old, dict) and isinstance(new, dict):
             problems += _merge(old, new, f"{name}.")
-        elif type(new) is not type(old):
+        elif type(new) is not type(old) or isinstance(new, list) and any(type(item) is not str for item in new):
             problems.append(f"{name} must be {_kind(old)}, not {new!r}")
         else:
             values[key] = new
@@ -94,12 +95,12 @@ def _merge(values, changes, where=""):
 
 
 def _kind(value):
-    return {bool: "true or false", int: "a whole number", str: "text", list: "a list", dict: "a section"}[type(value)]
+    return {bool: "true or false", int: "a whole number", str: "text", list: "a list of texts", dict: "a section"}[type(value)]
 
 
 def _flat(values, where=""):
     for key, value in values.items():
-        if isinstance(value, dict):
+        if isinstance(value, (dict, MappingProxyType)):
             yield from _flat(value, f"{where}{key}.")
         else:
             yield f"{where}{key}", value
@@ -144,6 +145,11 @@ def _contradictions(values):
                  [values["second_opinion"]["recent_days"], values["second_opinion"]["history_days"]])]
     return [f"{names} must go up in that order, not {numbers}" for names, numbers in in_order
             if any(a >= b for a, b in zip(numbers, numbers[1:]))]
+
+
+def _read_only(values):
+    return MappingProxyType({key: _read_only(value) if isinstance(value, dict) else tuple(value) if isinstance(value, list) else value
+                             for key, value in values.items()})
 
 
 def _freeze(name, values):

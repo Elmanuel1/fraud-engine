@@ -21,6 +21,16 @@ KINDS = {
 }
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the key to another address."""
+
+    def redirect_request(self, *_):
+        return None
+
+
+SERVICE = urllib.request.build_opener(_NoRedirects)
+
+
 def questions():
     kinds = list(KINDS.items())
     ask = "Which description fits this bank account best?"
@@ -39,7 +49,7 @@ def ask(facts, service):
     request = urllib.request.Request(service.url, body, {"Authorization": f"Bearer {service.key}", "Content-Type": "application/json"})
     for attempt in range(service.retries + 1):
         try:
-            with urllib.request.urlopen(request, timeout=service.timeout) as response:
+            with SERVICE.open(request, timeout=service.timeout) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             if error.code not in (429, 502, 529) or attempt == service.retries:
@@ -51,11 +61,26 @@ def second_opinion(service, yes_percent):
     """An `opinion` for WatchingEngine. When the model cannot be reached, the account simply stays watched."""
     def opinion(facts):
         try:
-            return decide(ask(facts, service)["answers"], yes_percent)
-        except (OSError, ValueError, KeyError) as error:
+            return decide(answers_in(ask(facts, service)), yes_percent)
+        except (OSError, ValueError) as error:
             logging.warning("No second opinion, so the account stays watched: %s", error)
             return False, []
     return opinion
+
+
+def answers_in(reply):
+    """{question: answer} of a reply, or ValueError when it is not one."""
+    answers = reply.get("answers") if isinstance(reply, dict) else None
+    if not isinstance(answers, dict) or not all(isinstance(answer, dict) for answer in answers.values()):
+        raise ValueError("the reply has no answers")
+    for name, answer in answers.items():
+        if answer.get("type") == "noul" and not _is_share(answer.get("noul")):
+            raise ValueError(f"the answer to {name} is not a number from 0 to 1")
+    return answers
+
+
+def _is_share(value):
+    return type(value) in (int, float) and 0 <= value <= 1
 
 
 def decide(answers, yes_percent):

@@ -11,6 +11,7 @@ from fraudengine.environment import OpinionService
 from fraudengine.facts import WatchingEngine, customer_types
 from fraudengine.opinion import KINDS, ask, decide, second_opinion
 from fraudengine.replay import replay
+from fraudengine.trial import same_choice
 from fraudsim.simulate import simulate, write
 
 NOON = datetime(2026, 1, 1, 12)
@@ -34,6 +35,13 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decide({**answers(), "fits": {"type": "refusal"}}, 50), (False, []))
         for changed in ({"passes_through": 0.4}, {"fits": 0.6}, {"family": 0.6}, {"trader": 0.6}, {"returning": 0.6}):
             self.assertEqual(decide(answers(**changed), 50), (False, []))
+
+
+    def test_two_missing_choices_are_not_the_same_choice(self):
+        for first, second, same in (({"choice": "mule"}, {"choice": "mule"}, True), ({"choice": "mule"}, {"choice": "family"}, False),
+                                    ({"type": "refusal"}, {"type": "refusal"}, False), ({"choice": "other"}, {"choice": "other"}, False)):
+            self.assertEqual(same_choice({"kind": first, "kind_reversed": second}), same)
+        self.assertFalse(same_choice({}))
 
 
 class SnapshotTest(unittest.TestCase):
@@ -87,6 +95,12 @@ class SnapshotTest(unittest.TestCase):
             engine.on_paid(paid("3", "X", "Y", 1_000, 40))
             self.assertEqual(engine.cases.review_queue(), [])
 
+    def test_a_broken_reply_leaves_the_account_watched(self):
+        for reply in (None, [], {}, {"answers": None}, {"answers": {"fits": None}}, {"answers": answers(fits=None)},
+                      {"answers": answers(fits="0.1")}, {"answers": answers(passes_through=float("nan"))}):
+            with self.subTest(reply), mock.patch("fraudengine.opinion.ask", return_value=reply), self.assertLogs(level="WARNING"):
+                self.assertEqual(second_opinion(OpinionService("KEY"), 50)({}), (False, []))
+
     def test_the_second_opinion_never_changes_a_decision(self):
         with tempfile.TemporaryDirectory() as folder:
             write(*simulate(customers=200, days=20, rings=2, takeovers=12, scams=16, inflows=8, seed=5), folder)
@@ -97,6 +111,30 @@ class SnapshotTest(unittest.TestCase):
 
 
 class AskTest(unittest.TestCase):
+    def test_a_redirect_is_not_followed_with_the_key(self):
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self):
+                seen.append(self.path)
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+
+            do_GET = do_POST = answer
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with self.assertRaises(OSError):
+            ask({}, OpinionService("KEY", f"http://127.0.0.1:{server.server_port}/first", pause=0))
+        self.assertEqual(seen, ["/first"])
+
     def test_sends_the_documented_request_and_retries_when_busy(self):
         seen, replies = [], [429, 200]
 
