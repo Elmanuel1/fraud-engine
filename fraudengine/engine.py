@@ -59,9 +59,10 @@ class Engine:
         if txn not in self._payments:
             return
         payment = self._payments[txn]
-        case = self.cases.add(payment["dest"], at, "REPORT", "received a payment reported as fraud", {txn})
-        if payment["at"] < case.opened_at:
-            case.received += payment["amount"]
+        known = self.cases.by_account.get(payment["dest"])
+        if known and txn in known.evidence:
+            return
+        self.cases.add(payment["dest"], at, "REPORT", "received a payment reported as fraud", {txn}).count(payment)
         self.graph.add_report(payment["dest"])
         self._clear_victim(payment)
 
@@ -135,6 +136,8 @@ class Engine:
             self._payments[payment["txn"]] = payment
             if payment["dest"] in self.receivers:
                 self._check_incoming(payment, self.receivers[payment["dest"]])
+            if payment["dest"] in self.cases.by_account:
+                self.cases.by_account[payment["dest"]].count(payment)
         elif payment["kind"] == "LOAN":
             self._sender(payment["dest"]).loan = payment["at"], payment["amount"]
         for account in (payment["source"], payment["dest"]):
@@ -160,8 +163,6 @@ class Engine:
         if facts := dict(self._rules.ask("background", payment, receiver, accounts_held)):
             self.cases.add_background(payment["dest"], payment["at"], facts)
         receiver.payers.add(payment["source"])
-        if payment["dest"] in self.cases.by_account:
-            self.cases.by_account[payment["dest"]].received += payment["amount"]
 
     def _sender(self, account):
         return self.senders.setdefault(account, Sender())

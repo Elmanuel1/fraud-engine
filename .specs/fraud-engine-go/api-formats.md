@@ -400,7 +400,9 @@ This API never says why a payment is suspicious, because the customer may be the
 { "event_id": "EV-501", "kind": "payment_released", "payment_id": "TXN-1003", "at": "2026-12-24T11:30:00Z" }
 ```
 
-- `X-Signature` is an HMAC with SHA-256 over the sending time and the body, made with the secret. The bank refuses a wrong signature or an old time.
+- `X-Signature-Time` is when this copy was sent, in whole seconds since 1970, such as `1798111800`. A repeat has a new one. `at` in the body is when the event happened, and stays the same.
+- `X-Signature` is an HMAC with SHA-256, made with the secret, in lowercase hex. It covers the value of `X-Signature-Time`, a full stop, and the body exactly as it was sent: `1798111800.{"event_id":...}`.
+- The bank refuses a wrong signature, and a time more than 5 minutes from its own clock.
 - Any `2xx` reply within 10 seconds means it arrived. Otherwise it is sent again, with longer and longer waits, for several hours. How long is a setting.
 - The same message can arrive twice, and messages can arrive in another order. `event_id` stays the same in a repeat.
 - A message has no account, amount or reason.

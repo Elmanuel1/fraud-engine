@@ -21,7 +21,7 @@ Terms are in [decisions.md](decisions.md#terms). The percentages are settings; t
 | M7 | The engine's database user shall be unable to delete rows, change tables, or update any column other than those named in the plan. | 2 |
 | M8 | When a person answers a review, the engine shall save the answer, their name, their reason and the time. | 4 |
 | M9 | If an answer has no name or no reason, then the engine shall refuse it. | 4 |
-| M10 | When an account cleared as honest gets a new sign, the engine shall count only the signs that came after the answer. | 4 |
+| M10 | When an account cleared as honest gets a new sign, the engine shall count only the signs that came after the last one the person saw. | 4 |
 | M11 | When a payment goes through, the engine shall save its chain length: one more than the longest payment it passes on, or 1. | 3 |
 | M12 | The engine shall write a payment to the graph only when it passes money on quickly. | 5 |
 
