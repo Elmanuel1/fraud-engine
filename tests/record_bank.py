@@ -51,6 +51,7 @@ class Recorder:
         self.decided = None
 
     def on_customer(self, account, opened_at, segment="", born=None, owner=""):
+        self.write_unpaid()
         self.write(do="customer", account=account, at=seconds(opened_at), segment=segment, born=seconds(born), owner=owner)
         self.engine.on_customer(account, opened_at, segment, born, owner)
 

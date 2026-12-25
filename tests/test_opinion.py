@@ -65,6 +65,13 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn("SECRETPAYER", json.dumps(snapshot.facts))
         self.assertNotIn("account_id", json.dumps(snapshot.facts))
 
+    def test_a_description_that_is_due_comes_before_a_listing_or_a_decision(self):
+        for later in (lambda engine: engine.on_watchlist("R", NOON + timedelta(hours=40)),
+                      lambda engine: engine.decide(paid("2", "R", "OUT", 1_000, 40))):
+            engine = self.watched()
+            later(engine)
+            self.assertEqual([snapshot.at for snapshot in engine.snapshots], [NOON + timedelta(hours=25)])
+
     def test_an_account_already_sent_to_a_person_is_skipped(self):
         engine = self.watched()
         engine.cases.add("R", NOON + timedelta(hours=3), "RING", "", {"M"})

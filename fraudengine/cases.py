@@ -14,9 +14,15 @@ class Case:
     evidence: set = field(default_factory=set)  # payments and accounts already considered, even after closing
     watched_from: datetime | None = None
     review_at: datetime | None = None
-    received: int = 0  # the reported payment, and everything since the first sign
+    received: int = 0  # the reported payments, and everything since the first sign
+    counted: set = field(default_factory=set)  # the payments in `received`
     verdict: str | None = None
     to_check: list = field(default_factory=list)  # payments the rules refused and the model doubted, for the person to see
+
+    def count(self, payment):
+        if payment["txn"] not in self.counted:
+            self.counted.add(payment["txn"])
+            self.received += payment["amount"]
 
     @property
     def waiting(self):

@@ -60,6 +60,7 @@ class LoadingTest(unittest.TestCase):
                                ("[customer_types]\nbusiness = [1]", "customer_types.business must be a list of texts"),
                                ("[review]\nstrong_signs = [['REPORT']]", "review.strong_signs must be a list of texts"),
                                ("[payment_pattern]\nsteadying_amount = 0", "payment_pattern.steadying_amount must be from 1 to"),
+                               ("[money_trail]\nsteps = 5", "must give at most 100,000 paths, not 9,765,625"),
                                ("rules = 5", "rules must be a section"), ("[decisions", "cannot read the settings file")):
             self.assertIn(expected, self.refused(text), text)
 

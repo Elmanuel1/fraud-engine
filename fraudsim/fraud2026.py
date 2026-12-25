@@ -1,5 +1,6 @@
 """How fraud changes under the July 2026 rules: thieves use the victim's own phone, or wait out the 24-hour cap."""
 from datetime import timedelta
+from math import ceil
 
 from .ages import YEAR
 from .fraud import Fraud
@@ -31,7 +32,7 @@ class Fraud2026(Fraud):
         shell = self._join(ring, "business", self.genuine.moment(day), everyday=False)
         if self.rng.random() < 0.5:
             shell.born = shell.opened_at - self.rng.uniform(8, 16) * YEAR
-        label = self._incident("MULE_NETWORK", shell.opened_at, 0.4)
+        label = self._incident("MULE_NETWORK", 0.4)
         label.role = "MULE_INFLOW"
         for _ in range(self.rng.randint(1, 3)):
             def land(t):
@@ -53,7 +54,7 @@ class Fraud2026(Fraud):
         victim = self._target(when)
         if not victim:
             return
-        ring, label, rng = self.rng.choice(self.rings), self._incident("ACCOUNT_TAKEOVER", when, 0.9), self.rng
+        ring, label, rng = self.rng.choice(self.rings), self._incident("ACCOUNT_TAKEOVER", 0.9), self.rng
         style = rng.random()
         if style < 0.45:
             self._stolen_phone(when, victim, ring, label)
@@ -97,14 +98,16 @@ class Fraud2026(Fraud):
             self._later(t, (2, 20), lambda u: self._empty(u, victim, ring, label, "APP", device))
         self._later(when, (10, 60), register)
 
+    def _phone(self, ring, mule):
+        return self.bank.phone(mule)
+
     def _forward(self, when, ring, mule, amount, label, hops):
-        device = ring.device if ring.device in mule.devices else mule.devices[0]
-        free = self.bank.capped_until(when, mule, "APP", device)
+        free = self.bank.capped_until(when, mule, "APP", self._phone(ring, mule))
         if free and amount > self.bank.cap:
             self._forward_later(free, ring, mule, amount, label, hops)
         elif amount > LARGE:
-            parts = self.rng.randint(3, 6)
-            for _ in range(parts):
-                self._forward_later(when, ring, mule, min(LARGE, amount // parts), label, hops)
+            parts = max(self.rng.randint(3, 6), ceil(amount / LARGE))
+            for part in range(parts):
+                self._forward_later(when, ring, mule, amount // parts + (part < amount % parts), label, hops)
         else:
             super()._forward(when, ring, mule, amount, label, hops)

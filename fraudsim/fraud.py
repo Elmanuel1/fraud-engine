@@ -73,19 +73,17 @@ class Fraud:
         self.missed += 1
         return None
 
-    def _incident(self, pattern, when, reported_share):
+    def _incident(self, pattern, reported_share):
         """Plenty of fraud is never reported, so reported_at is blank for the rest."""
         self._incidents += 1
-        reported = None
-        if self.rng.random() < reported_share:
-            reported = when + timedelta(hours=self.rng.lognormvariate(2, 1.2))
-        return Label(f"INC{self._incidents:05d}", pattern, "VICTIM_PAYMENT", reported)
+        reported_after = self.bank.time_to_report() if self.rng.random() < reported_share else None
+        return Label(f"INC{self._incidents:05d}", pattern, "VICTIM_PAYMENT", reported_after)
 
     def _takeover(self, when):
         victim = self._target(when)
         if not victim:
             return
-        ring, label = self.rng.choice(self.rings), self._incident("ACCOUNT_TAKEOVER", when, 0.9)
+        ring, label = self.rng.choice(self.rings), self._incident("ACCOUNT_TAKEOVER", 0.9)
         channel, device = "APP", None
         if self.rng.random() < 0.25:  # stolen SIM and PIN: no new device to see
             channel = "USSD"
@@ -102,25 +100,26 @@ class Fraud:
         """The real customer, on their own phone, sends money to a fraudster."""
         victim = self._target(when)
         if victim:
-            label = self._incident("SCAM_PAYMENT", when, 0.6)
+            label = self._incident("SCAM_PAYMENT", 0.6)
             self._drain(when, victim, self.rng.choice(self.rings), label,
                         self.rng.choice([1, 1, 1, 2, 3]), (0.25, 0.9), "APP", None)
 
     def _drain(self, when, victim, ring, label, parts, share, channel, device):
         total = self.bank.balances[victim.account] * self.rng.uniform(*share)
         mule = self._mule(ring, when)
+        amount = int(total / parts)
+        amount -= amount % (500 * NAIRA)
+        if amount <= 0:  # the customer spent it before the thief got to it
+            return
         for part in range(parts):
-            amount = int(total / parts)
-            amount -= amount % (500 * NAIRA)
-
-            def send(t, amount=amount):
+            def send(t):
                 if self.bank.pay(t, victim, mule.account, amount, channel=channel, device=device, label=label):
                     self._forward_later(t, ring, mule, amount, label, hops=0)
             self.bank.at(when + timedelta(minutes=part * self.rng.uniform(2, 15)), send)
 
     def _inflow(self, when):
         """Victims at other banks: this bank only sees money land on the mule."""
-        ring, label = self.rng.choice(self.rings), self._incident("MULE_NETWORK", when, 0.4)
+        ring, label = self.rng.choice(self.rings), self._incident("MULE_NETWORK", 0.4)
         label.role = "MULE_INFLOW"
         mule = self._mule(ring, when)
         for _ in range(self.rng.randint(2, 6)):
@@ -134,6 +133,9 @@ class Fraud:
         ready = [m for m in ring.mules if (m.quiet_until or m.opened_at) < when and m is not exclude]
         return self.rng.choice(ready or [m for m in ring.mules if m is not exclude])
 
+    def _phone(self, ring, mule):
+        return ring.device if ring.device in mule.devices else mule.devices[0]
+
     def _forward_later(self, when, ring, mule, amount, label, hops):
         delay = timedelta(minutes=self.rng.lognormvariate(3.2, 0.9))
         self.bank.at(when + delay, lambda t: self._forward(t, ring, mule, amount, label, hops))
@@ -144,8 +146,8 @@ class Fraud:
         amount -= amount % (500 * NAIRA)
         if amount <= 0:
             return
-        onward = Label(label.incident_id, label.pattern, "MULE_FORWARD", label.reported_at)
-        device = ring.device if ring.device in mule.devices else mule.devices[0]
+        onward = Label(label.incident_id, label.pattern, "MULE_FORWARD", label.reported_after)
+        device = self._phone(ring, mule)
         route = self.rng.random()
         if route < 0.35 and hops < 2:
             next_mule = self._mule(ring, when, exclude=mule)

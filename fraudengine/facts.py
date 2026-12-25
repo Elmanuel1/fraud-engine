@@ -53,6 +53,17 @@ class WatchingEngine(Engine):
         super().on_report(txn, at)
         self._notice()
 
+    def on_watchlist(self, account, at):
+        self._take_due(at)
+        super().on_watchlist(account, at)
+        self._notice()
+
+    def decide(self, payment):
+        self._take_due(payment["at"])
+        decision = super().decide(payment)
+        self._notice()
+        return decision
+
     def on_paid(self, payment):
         self._take_due(payment["at"])
         super().on_paid(payment)
