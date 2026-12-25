@@ -9,6 +9,22 @@ from .rulebook import short
 HOUR = timedelta(hours=1)
 
 
+def _passed_on(arrived, sent, within):
+    """How much of the money that arrived left again within this time. Money that left is matched once, oldest first."""
+    left, first, passed = [entry[1] for entry in sent], 0, 0
+    for at, amount, *_ in arrived:
+        while first < len(sent) and (sent[first][0] <= at or not left[first]):
+            first += 1
+        for n in range(first, len(sent)):
+            if not amount or sent[n][0] > at + within:
+                break
+            part = min(amount, left[n])
+            left[n] -= part
+            amount -= part
+            passed += part
+    return passed
+
+
 class Trails:
     def __init__(self, suspicion, settings):
         """`suspicion(account)` is from 0 to 1: how bad the account itself is known to be."""
@@ -73,12 +89,7 @@ class Trails:
         before = [e for e in received if e[0] <= start]
         money = sum(e[1] for e in lately)
         out = [e for e in sent if e[0] > start]
-        waits, passed = [], 0
-        for at, amount, *_ in lately:
-            after = [e for e in out if at < e[0]]
-            if after:
-                waits.append((after[0][0] - at) / HOUR)
-                passed += min(amount, sum(e[1] for e in after if e[0] - at <= fast))
+        waits = [(left[0] - at) / HOUR for at, *_ in lately if (left := next((e for e in out if at < e[0]), None))]
         sizes = [e[1] for e in out]
         middle = median(sizes) if sizes else 0
         large = [e for e in lately if e[4] > look.far_above_usual_times]
@@ -89,7 +100,7 @@ class Trails:
             f"{role} payers paying far above usual": len({e[2] for e in large}),
             f"{role} money far above payers' usual": sum(e[1] for e in large) / money if money else 0,
             f"{role} hours before money leaves": median(waits) if waits else 24.0 * look.days,
-            f"{role} money gone in {short(self._fast_hours)}": min(1, passed / money) if money else 0,
+            f"{role} money gone in {short(self._fast_hours)}": _passed_on(lately, out, fast) / money if money else 0,
             f"{role} payments out of similar size": sum(abs(s - middle) <= look.similar_size_percent / 100 * middle for s in sizes) if len(sizes) > 1 else 0,
             f"{role} places money went": len({e[2] for e in out}),
         }

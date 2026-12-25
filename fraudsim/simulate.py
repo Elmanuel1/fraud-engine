@@ -33,12 +33,13 @@ def simulate(customers=2_000, days=90, seed=1, rings=6, takeovers=40, scams=80, 
 
 def fraud_reports(bank):
     """What the bank hears from customers: the reported frauds, plus some honest payments reported by mistake."""
-    reports = [(x.reported_at, txn) for txn, x in bank.labels if x.role != "MULE_FORWARD" and x.reported_at]
+    paid_at = {t[0]: t[1] for t in bank.transactions}
+    reports = [(paid_at[txn] + x.reported_after, txn) for txn, x in bank.labels if x.role != "MULE_FORWARD" and x.reported_after]
     fraudulent = {txn for txn, _ in bank.labels}
     honest = [t for t in bank.transactions if t[5] == "TRANSFER" and t[8] == "SUCCESS"
               and t[2] in bank.by_account and t[0] not in fraudulent]
     for t in bank.rng.sample(honest, min(len(honest), len(reports) // 5)):
-        reports.append((t[1] + timedelta(hours=bank.rng.lognormvariate(2, 1.2)), t[0]))
+        reports.append((t[1] + bank.time_to_report(), t[0]))
     return sorted((when, txn) for when, txn in reports if when < bank.end)
 
 
@@ -51,6 +52,7 @@ def write(bank, fraud, folder, listed_elsewhere=None, seed=1):
     folder = Path(folder)
     truth = folder / "answers"
     truth.mkdir(parents=True, exist_ok=True)
+    paid_at = {t[0]: t[1] for t in bank.transactions}
     _csv(folder / "customers.csv", "customer_id account_id segment city opened_at opening_balance_kobo born bvn",
          ((c.id, c.account, c.segment, c.city, _stamp(c.opened_at), c.opening_balance,
            c.born.date().isoformat() if c.born else "", c.bvn)
@@ -70,7 +72,8 @@ def write(bank, fraud, folder, listed_elsewhere=None, seed=1):
         _csv(folder / "watchlist.csv", "listed_at account_id",
              ((_stamp(when), account) for when, account in watchlist(bank, fraud, reports, listed_elsewhere, seed)))
     _csv(truth / "fraud_transactions.csv", "transaction_id incident_id pattern role reported_at",
-         ((txn, x.incident_id, x.pattern, x.role, _stamp(x.reported_at)) for txn, x in bank.labels))
+         ((txn, x.incident_id, x.pattern, x.role, _stamp(x.reported_after and paid_at[txn] + x.reported_after))
+          for txn, x in bank.labels))
     _csv(truth / "mule_accounts.csv", "account_id ring_id",
          sorted((m.account, ring.id) for ring in fraud.rings for m in ring.mules))
 
