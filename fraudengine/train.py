@@ -41,7 +41,7 @@ def _with_facts(folder, settings):
     try:
         with open(path, encoding="utf-8") as handle:
             head, *lines = map(json.loads, handle)
-        learned_with, files, names = head["settings"], head["files"], head["facts"]
+        learned_with, files, names = dict(head["settings"]), dict(head["files"]), head["facts"]
         rows = [(line["payment"], dict(zip(names, line["facts"], strict=True))) for line in lines]
     except (OSError, KeyError, TypeError, ValueError) as error:
         raise FactsError(f"cannot read {path}: {type(error).__name__} {error}. {again}") from error

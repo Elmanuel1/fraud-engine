@@ -42,10 +42,14 @@ func write(bank, path, settingsFile, migrations string) error {
 		return err
 	}
 	err = postgrestest.Run(migrations, func(db postgrestest.Database) error { return play(bank, newFactsFile(file), s, db) })
-	if err := errors.Join(err, file.Close()); err != nil {
+	err = errors.Join(err, file.Close())
+	if err == nil {
+		err = os.Rename(unfinished, path)
+	}
+	if err != nil {
 		return errors.Join(err, os.Remove(unfinished))
 	}
-	return os.Rename(unfinished, path)
+	return nil
 }
 
 func play(bank string, to *factsFile, s settings.Settings, db postgrestest.Database) error {

@@ -81,7 +81,8 @@ class RefusedFactsTest(unittest.TestCase):
         short = json.loads(first)
         short["facts"].pop()
         old = {name: part for name, part in json.loads(head).items() if name != "files"}
-        for lines in ([head, json.dumps(short) + "\n", *rest], [head, "{}\n", *rest], [head, "7\n", *rest], [json.dumps(old) + "\n", first, *rest]):
+        empty = [json.dumps(json.loads(head) | {name: None}) + "\n" for name in ("settings", "files", "facts")]
+        for lines in (*([line, first, *rest] for line in empty), [head, json.dumps(short) + "\n", *rest], [head, "{}\n", *rest], [head, "7\n", *rest], [json.dumps(old) + "\n", first, *rest]):
             self.facts.write_text("".join(lines))
             self.refused("cannot read .*facts.jsonl.*Run build/trainingfacts")
 
