@@ -218,7 +218,7 @@ The replay is shadow mode. It records what the engine would have done and stops 
 real block would have prevented still appears.
 
 ```bash
-.venv/bin/python -m unittest tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_watchlist
+.venv/bin/python -m unittest tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_model tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_train tests.test_watchlist
 ```
 
 ## Learned model (off by default)
