@@ -144,6 +144,25 @@ func TestAPaymentSentAgainDoesNotConnectAVictimThatWasCutLoose(t *testing.T) {
 	}
 }
 
+func TestAReportByAnotherPayerDoesNotStopTheGraphFromBeingCompleted(t *testing.T) {
+	working := inMemory(t)
+	connections := &switchable{GraphDatabase: working}
+	w := newTown(t, connections)
+	w.pay(w.transfer("Chidi", "Ada", 0))
+	p, other := w.transfer("Ada", "Bola", 1), w.transfer("Efe", "Bola", 1)
+	connections.GraphDatabase = noPasses{working}
+	if err := w.Payments.Record(ctx, p); !errors.Is(err, errBroken) {
+		t.Fatalf("got %v", err)
+	}
+	connections.GraphDatabase = working
+	w.pay(other)
+	w.must(w.Payments.Reported(ctx, other.Txn, noon.Add(2*time.Hour)))
+	w.pay(p)
+	if got := w.receivers(working); !slices.Equal(got, []string{"Bola"}) {
+		t.Errorf("in the graph: %v", got)
+	}
+}
+
 func TestAReportSentTwiceCountsOnce(t *testing.T) {
 	w := newTown(t, inMemory(t))
 	txn := w.pay(w.transfer("Ada", "Bola", 0))
