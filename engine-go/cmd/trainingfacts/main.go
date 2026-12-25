@@ -30,17 +30,22 @@ func main() {
 	}
 }
 
-func write(bank, path, settingsFile, migrations string) (err error) {
+// write leaves an earlier file as it is until the new one is complete.
+func write(bank, path, settingsFile, migrations string) error {
 	s, err := choices.Load(settingsFile)
 	if err != nil {
 		return err
 	}
-	file, err := os.Create(path)
+	unfinished := path + ".unfinished"
+	file, err := os.Create(unfinished)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	return postgrestest.Run(migrations, func(db postgrestest.Database) error { return play(bank, newFactsFile(file), s, db) })
+	err = postgrestest.Run(migrations, func(db postgrestest.Database) error { return play(bank, newFactsFile(file), s, db) })
+	if err := errors.Join(err, file.Close()); err != nil {
+		return errors.Join(err, os.Remove(unfinished))
+	}
+	return os.Rename(unfinished, path)
 }
 
 func play(bank string, to *factsFile, s settings.Settings, db postgrestest.Database) error {
@@ -49,7 +54,11 @@ func play(bank string, to *factsFile, s settings.Settings, db postgrestest.Datab
 		return err
 	}
 	defer connections.Close()
-	if err := to.start(s); err != nil {
+	files, err := bankfiles.Fingerprints(bank)
+	if err != nil {
+		return err
+	}
+	if err := to.start(s, files); err != nil {
 		return err
 	}
 	engine := service.New(s, repository.New(db.Engine, connections), nil)

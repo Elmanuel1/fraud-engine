@@ -70,6 +70,21 @@ class RefusedFactsTest(unittest.TestCase):
             self.facts.write_text("".join(lines))
             self.refused("does not have the payments of this bank")
 
+    def test_a_bank_that_changed_since_is_refused(self):
+        events = self.bank / "events.csv"
+        events.write_text(events.read_text().replace("SIM_SWAPPED", "LIMIT_RAISED", 1))
+        (self.bank / "watchlist.csv").unlink()
+        self.refused("made from another events.csv, watchlist.csv. Run build/trainingfacts")
+
+    def test_a_line_without_all_its_parts_is_refused(self):
+        head, first, *rest = self.lines
+        short = json.loads(first)
+        short["facts"].pop()
+        old = {name: part for name, part in json.loads(head).items() if name != "files"}
+        for lines in ([head, json.dumps(short) + "\n", *rest], [head, "{}\n", *rest], [head, "7\n", *rest], [json.dumps(old) + "\n", first, *rest]):
+            self.facts.write_text("".join(lines))
+            self.refused("cannot read .*facts.jsonl.*Run build/trainingfacts")
+
     def test_a_missing_empty_or_half_written_file_is_refused(self):
         for text in ("", "".join(self.lines)[:-40]):
             self.facts.write_text(text)

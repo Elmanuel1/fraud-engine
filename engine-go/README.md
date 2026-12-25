@@ -184,7 +184,7 @@ later. Run it from `engine-go`, once per bank, with `POSTGRES_BIN` set. It start
 build/trainingfacts ../data
 ```
 
-The first line holds the settings the model reads and the names of the 70 facts. Then comes one line for each outgoing
+The first line holds the settings the model reads, a fingerprint of each file it read, and the names of the 70 facts. Then comes one line for each outgoing
 payment that went through, here with its first three facts:
 
 ```json
@@ -192,7 +192,8 @@ payment that went through, here with its first three facts:
 ```
 
 `FRAUD_SETTINGS_FILE` names the bank's settings file. Give `fraudengine.train` the same file with `--settings`: it stops
-when the settings differ. `internal/bankfiles` reads the bank's files.
+when the settings or the bank's files differ. A run that fails leaves an earlier `facts.jsonl` as it was.
+`internal/bankfiles` reads the bank's files.
 
 ## Check it against Python
 

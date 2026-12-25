@@ -259,7 +259,7 @@ It never changes which accounts are watched or reviewed.
 The Go engine works out the facts the model learns from, with the code that decides. The
 [engine's README](engine-go/README.md#train-the-learned-model) says how to build and run `trainingfacts`. `train.py` takes
 the labels from the answers and chooses which payments to learn from: every fraud, and a sample of the honest ones. It
-stops when a facts file was made with other settings, and names them.
+stops when a facts file was made with other settings or from other files, and names them.
 
 Training options: `--honest-per-bank`, `--trees`, `--smallest-leaf`, `--at-once` and `--settings`.
 

@@ -13,7 +13,7 @@ import (
 	"fraudengine/internal/model/settings"
 )
 
-// factsFile has the settings and the names of the facts in its first line, and then one line for each payment.
+// factsFile says in its first line what the facts were made from and what they are called, and then one line for each payment.
 type factsFile struct {
 	out      *bufio.Writer
 	lines    *json.Encoder
@@ -22,8 +22,9 @@ type factsFile struct {
 }
 
 type firstLine struct {
-	Settings map[string]any `json:"settings"` // those that change the facts
-	Facts    []string       `json:"facts"`
+	Settings map[string]any    `json:"settings"` // those that change the facts
+	Files    map[string]string `json:"files"`    // the bank's files, each with its fingerprint
+	Facts    []string          `json:"facts"`
 }
 
 type paymentLine struct {
@@ -36,9 +37,9 @@ func newFactsFile(to io.Writer) *factsFile {
 	return &factsFile{out: out, lines: json.NewEncoder(out)}
 }
 
-func (f *factsFile) start(s settings.Settings) error {
+func (f *factsFile) start(s settings.Settings, files map[string]string) error {
 	f.names = slices.Sorted(maps.Keys(facts.NewMaker(s).Example()))
-	return f.lines.Encode(firstLine{choices.ReadByModel(s), f.names})
+	return f.lines.Encode(firstLine{choices.ReadByModel(s), files, f.names})
 }
 
 func (f *factsFile) add(txn string, made map[string]float64) error {

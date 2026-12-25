@@ -68,13 +68,19 @@ func files() map[string]string {
 
 func played(t *testing.T, content map[string]string) (*told, error) {
 	t.Helper()
-	folder, heard := t.TempDir(), &told{}
+	heard := &told{}
+	return heard, Play(t.Context(), folder(t, content), heard)
+}
+
+func folder(t *testing.T, content map[string]string) string {
+	t.Helper()
+	folder := t.TempDir()
 	for name, text := range content {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return heard, Play(t.Context(), folder, heard)
+	return folder
 }
 
 func TestEverythingIsToldInTheOrderItHappened(t *testing.T) {
@@ -187,5 +193,37 @@ func TestAnEventIsSavedWithItsPhone(t *testing.T) {
 	}
 	if err := (Event{Kind: "DANCED"}).Save(t.Context(), &got); err == nil {
 		t.Error("an unknown event was accepted")
+	}
+}
+
+func TestEveryFileThatIsReadHasAFingerprint(t *testing.T) {
+	bank := folder(t, files())
+	before, err := Fingerprints(bank)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := slices.Sorted(maps.Keys(files())); !slices.Equal(slices.Sorted(maps.Keys(before)), want) {
+		t.Errorf("fingerprints of %v, want %v", before, want)
+	}
+	for name := range files() {
+		changed := files()
+		changed[name] += "\n"
+		after, err := Fingerprints(folder(t, changed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after[name] == before[name] {
+			t.Errorf("%s changed, but its fingerprint did not", name)
+		}
+	}
+}
+
+func TestAFingerprintNeedsEveryFileButTheWatchlist(t *testing.T) {
+	for name := range files() {
+		left := files()
+		delete(left, name)
+		if _, err := Fingerprints(folder(t, left)); (err == nil) != (name == "watchlist.csv") {
+			t.Errorf("without %s: %v", name, err)
+		}
 	}
 }

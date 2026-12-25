@@ -15,7 +15,7 @@ func TestTheFirstLineHasTheSettingsInUse(t *testing.T) {
 	}
 	var out bytes.Buffer
 	file := newFactsFile(&out)
-	if err := file.start(s); err != nil {
+	if err := file.start(s, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := file.finish(); err != nil {

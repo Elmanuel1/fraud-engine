@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .environment import settings_file
 from .model import Model, Tree
-from .replay import went_through
+from .replay import fingerprints, went_through
 from .score import known_fraud
 from .settings import default_settings, load_settings
 
@@ -37,18 +37,23 @@ def examples(folder, settings_path=None, honest_per_bank=HONEST_PER_BANK):
 
 
 def _with_facts(folder, settings):
-    path = folder / FACTS_FILE
+    path, again = folder / FACTS_FILE, f"Run build/trainingfacts {folder} in engine-go"
     try:
         with open(path, encoding="utf-8") as handle:
             head, *lines = map(json.loads, handle)
-    except (OSError, ValueError) as error:
-        raise FactsError(f"cannot read {path}: {error}. Run build/trainingfacts {folder} in engine-go") from error
-    if changed := settings.changed_since(head["settings"]):
+        learned_with, files, names = head["settings"], head["files"], head["facts"]
+        rows = [(line["payment"], dict(zip(names, line["facts"], strict=True))) for line in lines]
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise FactsError(f"cannot read {path}: {type(error).__name__} {error}. {again}") from error
+    if changed := settings.changed_since(learned_with):
         raise FactsError(f"{path} was made with other values of {', '.join(changed)}")
+    now = fingerprints(folder)
+    if changed := sorted(name for name in now.keys() | files.keys() if now.get(name) != files.get(name)):
+        raise FactsError(f"{path} was made from another {', '.join(changed)}. {again}")
     payments = went_through(folder)
-    if [line["payment"] for line in lines] != [payment["txn"] for payment in payments]:
-        raise FactsError(f"{path} does not have the payments of this bank. Run build/trainingfacts {folder} in engine-go again")
-    return [(payment, dict(zip(head["facts"], line["facts"], strict=True))) for payment, line in zip(payments, lines)]
+    if [payment for payment, _ in rows] != [payment["txn"] for payment in payments]:
+        raise FactsError(f"{path} does not have the payments of this bank. {again}")
+    return [(payment, facts) for payment, (_, facts) in zip(payments, rows)]
 
 
 def learn(rows, settings=None, trees=TREES, smallest_leaf=SMALLEST_LEAF):
