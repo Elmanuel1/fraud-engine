@@ -250,17 +250,17 @@ func TestAPaymentIsNotSavedWithoutWhatFollowsFromIt(t *testing.T) {
 func TestMoneyReceivedCountsFromTheFirstSign(t *testing.T) {
 	r, ctx := empty(t), t.Context()
 	must(t, r.Customers.Add(ctx, "Bola", model.Profile{OpenedAt: noon}))
-	for i, to := range []string{"Bola", "Bola", "Bola", "Bola", "another bank", "another bank"} {
-		p := transfer(strconv.Itoa(i), "Ada", to, []int64{1, 10, 100, 1000, 1, 10}[i], []time.Duration{0, 1, 2, 3, 0, 3}[i]*time.Hour)
+	for i, to := range []string{"Bola", "Bola", "Bola", "Bola", "another bank", "another bank", "another bank", "another bank"} {
+		p := transfer(strconv.Itoa(i), "Ada", to, []int64{1, 10, 100, 1000, 1, 10, 100, 1000}[i], []time.Duration{0, 1, 2, 3, 0, 3, 4, 1}[i]*time.Hour)
 		if i == 3 {
 			p.Kind = model.Loan
 		}
 		save(t, r, p)
 	}
 	opened := noon.Add(2 * time.Hour)
-	got, err := r.Payments.Received(ctx, map[string]model.CountFrom{"Bola": {OpenedAt: opened, Reported: []string{"0"}}, "another bank": {OpenedAt: opened, Reported: []string{"4"}}, "Chidi": {OpenedAt: opened}})
+	got, err := r.Payments.Received(ctx, map[string]model.CountFrom{"Bola": {OpenedAt: opened, Reported: []string{"0"}}, "another bank": {OpenedAt: opened, Reported: []string{"4", "5"}}, "Chidi": {OpenedAt: opened}})
 	must(t, err)
-	if want := map[string]int64{"Bola": 101, "another bank": 1}; !reflect.DeepEqual(got, want) {
+	if want := map[string]int64{"Bola": 101, "another bank": 111}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
