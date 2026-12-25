@@ -122,7 +122,7 @@ The model reads three facts from it: the length of this payment, and the longest
 - `REMEMBERED`: a background fact, such as holding many accounts. It counts only next to a strong sign.
 - `COUNTED`: a background fact that did count, because a strong sign was there. Saving it keeps old cases the same when the settings change.
 
-A background fact is saved again only when its reason changes. After an "honest" answer, only rows after `last_sign_id` count, except `REMEMBERED` ones. `seen_in` of a `COUNTED` row names the sign that made it count, such as `REPORT TXN3`, because the same fact can count again after an honest answer. Report counts are the `SIGN` rows of kind `REPORT`, and the watchlist is kind `WATCHLIST`. The existing `Case` code works out the case from the rows in order.
+A background fact is saved again only when its reason changes. After an "honest" answer, only rows after `last_sign_id` count, except `REMEMBERED` ones. `seen_in` of a `COUNTED` row says what made it count: a new sign, such as `REPORT TXN3`, or the payment that brought the fact, such as `TXN9`. So the same fact can count again after an honest answer, and so can a changed one: going from four accounts to five comes with a payment of its own. A sign or a payment is considered once, so no two rows of a kind share a `seen_in`. Report counts are the `SIGN` rows of kind `REPORT`, and the watchlist is kind `WATCHLIST`. The existing `Case` code works out the case from the rows in order.
 
 ## What each call reads and writes
 
@@ -131,7 +131,7 @@ Reads for one decision go together in a `pgx.Batch`. No statement has a subquery
 | Call | PostgreSQL | Graph |
 |---|---|---|
 | `FraudService.Check` | One batch: both customers, events, totals, signs and reviews, and the first payment ever. For each group of connected accounts: one batch for their latest payments, and one read for their reports. With the facts, three batches for the money trail, each followed by one for the signs of the accounts it found; the first also reads the payments behind the chain facts. If there is a new sign: one transaction. If the model doubts a refusal: the reviews that wait for the two accounts, and one row for each. | Connections of both accounts. With the facts, also how many accounts the owner of each has |
-| `PaymentService.Record` | Read the payment by id, and stop if it is saved. Read what the payer received in the last 72 hours. After the graph, if it is called: one transaction that saves the payment, signs and review. | Writes only when money was passed on quickly: `MERGE` both accounts and `PASSED_TO`. For a large enough transfer, it reads whether the receiver shares a phone and how many accounts the owner has |
+| `PaymentService.Record` | Read whether the payment is saved, whether it passed money on, and whether a report has cut that connection. If it is new: read what the payer received in the last 72 hours, then one transaction that saves the payment, signs and review. | After the transaction, and only when money was passed on quickly: `MERGE` both accounts and `PASSED_TO`. A second call repeats it from what was saved. For a large enough transfer, it reads whether the receiver shares a phone and how many accounts the owner has |
 | `PaymentService.Reported` | Read the payment. One transaction for the sign and review. | Cut the victim's connection, as today. Safe to repeat |
 | `CustomerService.Listed` | One transaction for the sign and review | None |
 | `CustomerService.Happened` | Add one event | None |
@@ -183,8 +183,8 @@ The recorder is `tests/record_bank.py`. It records decisions, warnings, cases an
 Details that are easy to get wrong:
 
 - An account already answered as a mule is not sent to a person again, so `reviews` has no new row for it.
-- An answer covers every sign saved before it, also one that came while the person was reading. The service program must send back the last sign the person saw.
-- Money received counts from the first sign on, by the time of the payment, and includes reported payments from before it.
+- An answer covers the signs up to `last_sign_seen`, the last one the person saw. A sign that came while they were reading still counts. The Staff API brings this limit (task 13 in [services.md](services.md)). `ReviewService.Answer` alone covers every sign saved before it.
+- Money received counts from the first sign on, by the time of the payment, and includes reported payments from before it. It is the same for an account at another bank. Each payment counts once.
 - A password reset saves the first use of its phone, but adds no connection to the graph.
 - "Times usual" counts every kind of payment in the facts, and transfers only in the rules. The two totals stay separate.
 - Facts are made after the evidence and before the payment is saved.

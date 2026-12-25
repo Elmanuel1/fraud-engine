@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 )
 
@@ -17,16 +18,15 @@ func (m Maker) pattern(role string, account model.Party, now time.Time) map[stri
 	fresh := only(lately, func(one model.Paid) bool { return one.NewPayer })
 	large := only(lately, func(one model.Paid) bool { return one.TimesUsual > float64(look.FarAboveUsualTimes) })
 	fast := m.settings.PassingOn.WithinHours
-	wait, gone := leaving(lately, out, time.Duration(fast)*time.Hour, 24*float64(look.Days))
 	money := sum(lately)
 	return map[string]float64{
 		role + " new payers in " + short(24*look.Days): float64(others(fresh)),
 		role + " money from new payers":                share(sum(fresh), money),
-		role + " money in against before":              float64(money) / m.expected(sum(before)),
+		role + " money in against before":              money / m.expected(sum(before)),
 		role + " payers paying far above usual":        float64(others(large)),
 		role + " money far above payers' usual":        share(sum(large), money),
-		role + " hours before money leaves":            wait,
-		role + " money gone in " + short(fast):         min(1, share(gone, money)),
+		role + " hours before money leaves":            waits(lately, out, 24*float64(look.Days)),
+		role + " money gone in " + short(fast):         share(passedOn(lately, out, time.Duration(fast)*time.Hour), money),
 		role + " payments out of similar size":         float64(similar(out, float64(look.SimilarSizePercent)/100)),
 		role + " places money went":                    float64(others(out)),
 	}
@@ -34,29 +34,46 @@ func (m Maker) pattern(role string, account model.Party, now time.Time) map[stri
 
 // expected is what usually arrives in the last few days, going by the days before. A small amount on top keeps an
 // account that got nearly nothing before from looking extreme.
-func (m Maker) expected(before int64) float64 {
+func (m Maker) expected(before float64) float64 {
 	lately, all := m.settings.PaymentPattern.Days, m.settings.MoneyTrail.Days
 	steadying := m.settings.PaymentPattern.SteadyingAmount * m.settings.Country.SmallUnits
 	// float64 around the product keeps Go from rounding once where Python rounds twice.
-	return float64(float64(before)*(float64(lately)/float64(all-lately))) + float64(steadying)
+	return float64(before*(float64(lately)/float64(all-lately))) + float64(steadying)
 }
 
-// leaving says how many hours money usually stays, and how much of it was gone soon.
-func leaving(lately, out []model.Paid, soon time.Duration, never float64) (hours float64, gone int64) {
-	var waits []float64
+// waits says how many hours money usually stays.
+func waits(lately, out []model.Paid, never float64) float64 {
+	var hours []float64
 	for _, one := range lately {
 		out = after(out, one.At)
 		if len(out) == 0 {
 			break
 		}
-		waits = append(waits, float64(out[0].At.Sub(one.At))/float64(time.Hour))
-		later := after(out, one.At.Add(soon))
-		gone += min(one.Amount, sum(out[:len(out)-len(later)]))
+		hours = append(hours, float64(out[0].At.Sub(one.At))/float64(time.Hour))
 	}
-	if len(waits) == 0 {
-		return never, 0
+	if len(hours) == 0 {
+		return never
 	}
-	return median(waits), gone
+	return median(hours)
+}
+
+// passedOn is how much of the money that arrived left again soon. Money that left is matched once, oldest first.
+func passedOn(arrived, out []model.Paid, soon time.Duration) float64 {
+	var passed exact.Total
+	out = slices.Clone(out)
+	for _, one := range arrived {
+		out = after(out, one.At)
+		for one.Amount > 0 && len(out) > 0 && !out[0].At.After(one.At.Add(soon)) {
+			part := min(one.Amount, out[0].Amount)
+			passed.Add(part)
+			one.Amount -= part
+			out[0].Amount -= part
+			if out[0].Amount == 0 {
+				out = out[1:]
+			}
+		}
+	}
+	return passed.Float()
 }
 
 // similar counts the payments near the middle size. One payment alone is not similar to anything.
@@ -98,9 +115,9 @@ func only(paid []model.Paid, fits func(model.Paid) bool) (kept []model.Paid) {
 	return kept
 }
 
-func share(part, whole int64) float64 {
+func share(part, whole float64) float64 {
 	if whole == 0 {
 		return 0
 	}
-	return float64(part) / float64(whole)
+	return part / whole
 }

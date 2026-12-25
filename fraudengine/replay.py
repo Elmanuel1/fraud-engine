@@ -20,15 +20,20 @@ def moment(text):
 
 
 def _stream(folder):
-    """At the same second, events come first, then reports, then the watchlist (if the bank has one), then payments."""
-    owners = {r["customer_id"]: r["account_id"] for r in _rows(folder / "customers.csv")}
+    """At the same second, new accounts come first, then events, reports, the watchlist (if the bank has one) and payments."""
+    customers = list(_rows(folder / "customers.csv"))
+    owners = {r["customer_id"]: r["account_id"] for r in customers}
+    opened = sorted(((moment(r["opened_at"]), -1, n, r) for n, r in enumerate(customers)), key=lambda entry: entry[:3])
     events = ((moment(r["timestamp"]), 0, n, r) for n, r in enumerate(_rows(folder / "events.csv")))
     reports = ((moment(r["reported_at"]), 1, n, r) for n, r in enumerate(_rows(folder / "fraud_reports.csv")))
     listed = folder / "watchlist.csv"
     listings = ((moment(r["listed_at"]), 2, n, r) for n, r in enumerate(_rows(listed) if listed.exists() else ()))
     payments = ((moment(r["timestamp"]), 3, n, r) for n, r in enumerate(_rows(folder / "transactions.csv")))
-    for at, kind, _, row in heapq.merge(events, reports, listings, payments):
-        if kind == 0:
+    for at, kind, _, row in heapq.merge(opened, events, reports, listings, payments):
+        if kind == -1:
+            born = row.get("born")
+            yield "customer", (row["account_id"], at, row["segment"], datetime.fromisoformat(born) if born else None, row.get("bvn") or "")
+        elif kind == 0:
             yield "event", {"at": at, "account": owners[row["customer_id"]], "kind": row["event_type"],
                             "device": row["device_id"], "beneficiary": row["beneficiary"]}
         elif kind == 1:
@@ -55,13 +60,10 @@ def went_through(folder):
 
 def replay(folder, engine):
     """Yields (payment, decision) for payments leaving the bank. Nothing is stopped: this is shadow mode."""
-    folder = Path(folder)
-    for row in _rows(folder / "customers.csv"):
-        born = row.get("born")
-        engine.on_customer(row["account_id"], moment(row["opened_at"]), row["segment"],
-                           datetime.fromisoformat(born) if born else None, row.get("bvn") or "")
-    for kind, item in _stream(folder):
-        if kind == "event":
+    for kind, item in _stream(Path(folder)):
+        if kind == "customer":
+            engine.on_customer(*item)
+        elif kind == "event":
             engine.on_event(item)
         elif kind == "report":
             engine.on_report(*item)

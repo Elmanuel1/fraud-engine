@@ -34,6 +34,7 @@ class History:
     def __init__(self, settings):
         self._spans, self._small_units = settings.payment_history, settings.country.small_units
         self._fast_hours = settings.passing_on.within_hours
+        self._keep = max(timedelta(days=self._spans.days), timedelta(hours=self._fast_hours))
         self._zone, most = ZoneInfo(settings.country.time_zone), settings.payment_history.most_payments
         self.sent, self.received = defaultdict(lambda: Side(most)), defaultdict(lambda: Side(most))
         self.last, self.first_seen = {}, {}
@@ -69,13 +70,13 @@ class History:
         short_name, long_name = short(spans.short_window_hours), short(spans.long_window_hours)
         out, into = self.sent[source], self.received[source]
         for side in (out, into, self.sent[dest], self.received[dest]):
-            side.forget(now - timedelta(days=spans.days))
+            side.forget(now - self._keep)
         usual = out.total / out.count if out.count else amount
         facts = {
             "amount": size(amount), "share of balance": amount / max(1, payment["balance"]),
             "times usual amount": amount / max(1, usual), "times largest amount": amount / max(1, out.largest),
             "hour of day": now.replace(tzinfo=UTC).astimezone(self._zone).hour, "is a transfer": float(payment["kind"] == "TRANSFER"),
-            f"sender payments in {short(24 * spans.days)}": len(out.recent),
+            f"sender payments in {short(24 * spans.days)}": len(out.since(now - timedelta(days=spans.days))),
             f"sender received in {short(fast)}": size(sum(e[1] for e in into.since(now - timedelta(hours=fast)))),
             "sender days since last payment": days(self.last.get(source), now),
             "receiver days since last payment": days(self.last.get(dest), now),

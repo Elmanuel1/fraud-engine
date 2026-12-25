@@ -52,6 +52,14 @@ class HistoryTest(unittest.TestCase):
         facts = history.describe(paid("A", "B", 1_000, 0.5))
         self.assertEqual((facts["sender payments in 7 days"], facts["times paid this receiver"]), (2, 3))
 
+    def test_money_that_arrived_is_kept_for_as_long_as_the_longest_window(self):
+        history = History(with_changes({"passing_on": {"within_hours": 240}}))
+        history.on_paid(paid("X", "A", 1_000))
+        history.on_paid(paid("A", "B", 1_000))
+        facts = history.describe(paid("A", "B", 1_000, 8 * 24))
+        self.assertGreater(facts["sender received in 10 days"], 0)
+        self.assertEqual(facts["sender payments in 7 days"], 0)
+
 
 class CombineTest(unittest.TestCase):
     def test_a_sure_model_stops_a_payment_the_rules_missed(self):

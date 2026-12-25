@@ -65,8 +65,9 @@ Before the second person approves new settings, they can see what those settings
 
 1. `POST /settings-versions/{version_id}/trials` starts it for a period, such as last month. The answer is `202`, with the address of the result.
 2. `GET /settings-versions/{version_id}/trials/{trial_id}` gives the result: payments checked, how many more and fewer would be stopped, and how many of those were reported as fraud.
-3. It runs the same engine code over the saved payments in the order they came, with a memory of its own. It changes nothing live and never runs on the copies that answer payments.
-4. It is not required. The approval page says when there was no trial, so an urgent change is still possible.
+3. It runs the same engine code with a memory of its own, over everything saved that can change a decision, in the order it came: customers, payments, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. It changes nothing live and never runs on the copies that answer payments.
+4. The memory at the start of the period is built the same way, from what was saved before it. Those earlier payments are recorded but not counted in the result.
+5. It is not required. The approval page says when there was no trial, so an urgent change is still possible.
 
 ## Tasks
 

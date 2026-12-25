@@ -40,7 +40,6 @@ func readBetween(b *pgx.Batch, p model.Payment, into *model.Before) {
 }
 
 // Received is the money each account got since its first warning sign, and reported payments from before it.
-// For an account at another bank, only the reported payments are counted.
 func (r *PaymentRepository) Received(ctx context.Context, cases map[string]model.CountFrom) (map[string]int64, error) {
 	var accounts, reported []string
 	var opened []time.Time
@@ -50,9 +49,7 @@ func (r *PaymentRepository) Received(ctx context.Context, cases map[string]model
 	rows, err := r.db.Query(ctx, `SELECT p.to_account, sum(p.amount)::bigint
 		FROM unnest($1::text[], $2::timestamptz[]) AS of_case (account_id, opened_at)
 		JOIN payments p ON p.to_account = of_case.account_id AND p.kind = 'TRANSFER'
-		LEFT JOIN customers c ON c.account_id = of_case.account_id
-		WHERE (p.paid_at >= of_case.opened_at AND c.account_id IS NOT NULL)
-			OR (p.paid_at < of_case.opened_at AND p.payment_id = ANY($3))
+		WHERE p.paid_at >= of_case.opened_at OR p.payment_id = ANY($3)
 		GROUP BY p.to_account`, accounts, opened, reported)
 	if err != nil {
 		return nil, fmt.Errorf("read the money received: %w", err)

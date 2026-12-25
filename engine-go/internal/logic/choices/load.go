@@ -39,7 +39,7 @@ func WithChanges(changes map[string]any) (settings.Settings, error) {
 	if problems := merge(values, changes, ""); len(problems) > 0 {
 		return settings.Settings{}, &Error{problems}
 	}
-	if problems := append(outOfRange(values), outOfOrder(values)...); len(problems) > 0 {
+	if problems := append(outOfRange(values), contradictions(values)...); len(problems) > 0 {
 		return settings.Settings{}, &Error{problems}
 	}
 	return settings.From(values)

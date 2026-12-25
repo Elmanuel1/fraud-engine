@@ -65,7 +65,7 @@ and are never repaid. How often each kind of 2026 fraud happens is a guess.
 ## Tests
 
 ```bash
-python3 -m unittest tests.test_simulator tests.test_rules_2026
+python3 -m unittest tests.test_bank tests.test_simulator tests.test_rules_2026
 ```
 
 # fraudengine
@@ -167,13 +167,15 @@ Sharing alone never stops a payment: families do it too.
 An account with one kind of warning sign is watched automatically. A second kind puts it in the
 review queue for a person, most money first. Neither stops a payment.
 
+The watch lasts a day from the latest sign. Any new sign starts the day again, also for the signs before it.
+
 - **Ring:** at least two other suspicious accounts, tied by at least two kinds of link (phone, owner, fast
   money, same destination). A ring never adds to a payment's score.
 - **Incoming money:** somebody new pays ₦20,000 or more into an account that is under 60 days old and shares a phone, or
-  that has had no payments for 30 days. The money still arrives. For the next day, the account's outgoing payments
-  score 25 points higher.
+  that has had no payments for 30 days. The money still arrives. While the account is watched, its
+  outgoing payments score 25 points higher.
 - **Risky payer:** another customer sent it a payment of ₦10,000 or more that was unusual for them (50 points or more
-  from the sender's behaviour alone). For the next day, its outgoing payments score 25 points higher.
+  from the sender's behaviour alone). While it is watched, its outgoing payments score 25 points higher.
 - **Large new account:** ₦1 million or more from somebody new within a week of opening. This is the same kind of sign as
   a new account on a shared phone, so the two together are still one.
 - **Child owner:** a business account whose owner is under 18 receives ₦20,000 or more from somebody new.
@@ -218,7 +220,7 @@ The replay is shadow mode. It records what the engine would have done and stops 
 real block would have prevented still appears.
 
 ```bash
-.venv/bin/python -m unittest tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_model tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_train tests.test_watchlist
+.venv/bin/python -m unittest tests.test_cases tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_model tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_train tests.test_watchlist
 ```
 
 ## Learned model (off by default)

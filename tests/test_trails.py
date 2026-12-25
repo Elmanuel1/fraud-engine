@@ -45,7 +45,12 @@ class TrailsTest(unittest.TestCase):
         paid = trails([("P1", "M", 100, 0), ("P2", "M", 100, 0.5), ("M", "X", 95, 1), ("M", "Y", 100, 1.5)])
         pattern = facts(paid, "M", hours=2)
         self.assertEqual((pattern["receiver new payers in 3 days"], pattern["receiver payments out of similar size"]), (2, 2))
-        self.assertEqual((pattern["receiver places money went"], pattern["receiver money gone in 3 hours"]), (2, 1))
+        self.assertEqual((pattern["receiver places money went"], pattern["receiver money gone in 3 hours"]), (2, 0.975))
+
+    def test_money_that_left_is_matched_with_only_one_payment_that_arrived(self):
+        for out, share in (([(100, 1)], 0.5), ([(150, 1)], 0.75), ([(100, 1), (100, 2)], 1), ([(100, 1), (100, 4)], 0.5), ([(300, 1)], 1)):
+            paid = trails([("P1", "M", 100, 0), ("P2", "M", 100, 0.5)] + [("M", "X", naira, hours) for naira, hours in out])
+            self.assertEqual(facts(paid, "M", hours=5)["receiver money gone in 3 hours"], share, out)
 
 
 if __name__ == "__main__":

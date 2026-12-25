@@ -123,7 +123,7 @@ func TestThePatternOfAMule(t *testing.T) {
 	check(t, k.made(m), map[string]float64{
 		"receiver new payers in 3 days": 3, "receiver money from new payers": 0.3, "receiver money in against before": 1,
 		"receiver payers paying far above usual": 1, "receiver money far above payers' usual": 0.7,
-		"receiver hours before money leaves": 1, "receiver money gone in 3 hours": 0.6,
+		"receiver hours before money leaves": 1, "receiver money gone in 3 hours": 0.505,
 		"receiver payments out of similar size": 2, "receiver places money went": 3, "sender places money went": 0,
 	})
 }
@@ -151,5 +151,49 @@ func TestTheExampleHasEveryName(t *testing.T) {
 	made := Known{Payment: model.Payment{At: noon, Source: "Ada", Dest: "Bola"}}.made(m)
 	if got, want := slices.Sorted(maps.Keys(m.Example())), slices.Sorted(maps.Keys(made)); len(want) != 70 || !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestMoneyThatLeftIsMatchedWithOnlyOnePaymentThatArrived(t *testing.T) {
+	in := []model.Paid{paid("Ada", 100, 10*hour), paid("Bola", 100, 9*hour+30*time.Minute)}
+	for name, c := range map[string]struct {
+		out  []model.Paid
+		gone float64
+	}{
+		"as much as one of them":      {[]model.Paid{paid("X", 100, 9*hour)}, 0.5},
+		"one and a half":              {[]model.Paid{paid("X", 150, 9*hour)}, 0.75},
+		"both, in two payments":       {[]model.Paid{paid("X", 100, 9*hour), paid("X", 100, 8*hour)}, 1},
+		"the second too late":         {[]model.Paid{paid("X", 100, 9*hour), paid("X", 100, 6*hour)}, 0.5},
+		"more than what just arrived": {[]model.Paid{paid("X", 300, 9*hour)}, 1},
+	} {
+		around := model.Around{Receiver: model.Party{Paid: [model.BothWays][]model.Paid{c.out, in}}}
+		got := Known{Around: around}.made(maker(t, nil))
+		if got["receiver money gone in 3 hours"] != c.gone {
+			t.Errorf("%s: got %v", name, got["receiver money gone in 3 hours"])
+		}
+		if c.out[0].Amount < 100_00 || in[0].Amount != 100_00 {
+			t.Errorf("%s: the saved payments changed", name)
+		}
+	}
+}
+
+func TestSumsLargerThanAnInt64(t *testing.T) {
+	in := []model.Paid{paid("Ada", 0, 2*hour), paid("Bola", 0, hour)}
+	in[0].Amount, in[1].Amount = math.MaxInt64, math.MaxInt64
+	got := Known{Around: model.Around{Receiver: model.Party{Paid: [model.BothWays][]model.Paid{nil, in}}}}.made(maker(t, nil))
+	if want := math.Log1p(math.Pow(2, 64) / 100); got["receiver received in 1 day, sum"] != want {
+		t.Errorf("got %v, want %v", got["receiver received in 1 day, sum"], want)
+	}
+}
+
+func TestMoneyThatArrivedIsReadForAsLongAsTheLongestWindow(t *testing.T) {
+	m := maker(t, map[string]any{"passing_on": map[string]any{"within_hours": int64(600)}})
+	if got := m.Reach().Within; got != 600*hour {
+		t.Errorf("reads back %v", got)
+	}
+	in := []model.Paid{paid("Ada", 100, 8*24*hour)}
+	got := Known{Around: model.Around{Sender: model.Party{Paid: [model.BothWays][]model.Paid{in, in}}}}.made(m)
+	if got["sender received in 25 days"] == 0 || got["sender payments in 7 days"] != 0 {
+		t.Errorf("got %v and %v", got["sender received in 25 days"], got["sender payments in 7 days"])
 	}
 }

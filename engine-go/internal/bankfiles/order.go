@@ -20,8 +20,8 @@ type source struct {
 	next row // nil after the last row
 }
 
-// inOrder tells what happened first. Of several at the same second, the earlier source goes first.
-func inOrder(ctx context.Context, all []*source) (err error) {
+// inOrder tells what happened first. Of several at the same second, new accounts and then the earlier source go first.
+func inOrder(ctx context.Context, accounts *opening, all []*source) (err error) {
 	defer func() {
 		for _, s := range all {
 			err = errors.Join(err, s.close())
@@ -33,14 +33,14 @@ func inOrder(ctx context.Context, all []*source) (err error) {
 		}
 	}
 	for s := first(all); s != nil; s = first(all) {
-		if err := s.rows.wrong(s.tell(ctx, s.at, s.next)); err != nil {
+		if err := accounts.until(ctx, s.at); err != nil {
 			return err
 		}
-		if err := s.advance(); err != nil {
+		if err := s.tellNext(ctx); err != nil {
 			return err
 		}
 	}
-	return nil
+	return accounts.rest(ctx)
 }
 
 func first(all []*source) (earliest *source) {
@@ -58,6 +58,13 @@ func (s *source) open() (err error) {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	return s.advance()
+}
+
+func (s *source) tellNext(ctx context.Context) error {
+	if err := s.rows.wrong(s.tell(ctx, s.at, s.next)); err != nil {
 		return err
 	}
 	return s.advance()

@@ -119,17 +119,13 @@ func (c *Connections) ReportedUsers(ctx context.Context, device, besides string)
 	return users, nil
 }
 
-// AddPayment says whether a payment passes on money that had just arrived. Only then does it go into the graph.
-// Call it before the payment is saved, and again after an error: the same payment twice counts once.
-func (c *Connections) AddPayment(ctx context.Context, p model.Payment) (passedOn bool, err error) {
+// PassesOn says whether a payment passes on money that had just arrived. Call it before the payment is saved.
+func (c *Connections) PassesOn(ctx context.Context, p model.Payment) (passedOn bool, err error) {
 	if p.Amount < c.now.passing.Smallest {
 		return false, nil
 	}
 	latest, err := c.payments.Latest(ctx, []string{p.Source}, c.now.suspicion.RecentPayments)
-	if err != nil || !c.now.passing.PassesOn(p, latest[p.Source]) {
-		return false, err
-	}
-	return true, c.graph.AddPass(ctx, p.Source, p.Dest)
+	return err == nil && c.now.passing.PassesOn(p, latest[p.Source]), err
 }
 
 // ClearVictim forgets the payment to the fraudster, and the fraudster's phone when stolenWith is given.

@@ -94,6 +94,19 @@ func TestEverythingIsToldInTheOrderItHappened(t *testing.T) {
 	}
 }
 
+func TestAnAccountIsToldWhenItOpens(t *testing.T) {
+	late := files()
+	late["customers.csv"] += "C3,Efe,trader,Lagos,2026-02-01T00:00:00+01:00,5,,\nC4,Dayo,trader,Lagos,2026-01-01T12:00:00+01:00,5,,\n"
+	heard, err := played(t, late)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Ada", "Bola", "LOGIN", "T1", "Dayo", "BENEFICIARY_ADDED", "report T1 11:00", "listed Bola 11:00", "T2", "T3", "T4", "Efe"}
+	if !slices.Equal(heard.order, want) {
+		t.Errorf("got %q, want %q", heard.order, want)
+	}
+}
+
 func TestABankCanHaveNoWatchlist(t *testing.T) {
 	without := files()
 	delete(without, "watchlist.csv")

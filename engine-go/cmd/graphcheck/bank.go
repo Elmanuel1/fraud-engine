@@ -27,14 +27,18 @@ func newBank(s settings.Settings, db postgrestest.Database, connections reposito
 }
 
 func (b bankWithGraph) pay(ctx context.Context, p model.Payment) error {
-	passedOn, err := b.connections.AddPayment(ctx, p)
+	passedOn, err := b.connections.PassesOn(ctx, p)
 	if err != nil {
 		return err
 	}
-	return b.known.Transactions.Run(ctx, func(tx repository.Tx) error {
+	err = b.known.Transactions.Run(ctx, func(tx repository.Tx) error {
 		_, err := b.known.Payments.Add(ctx, tx, p, model.WorkedOut{PassedOn: passedOn, TimesUsual: 1, ChainLength: 1})
 		return err
 	})
+	if err != nil || !passedOn {
+		return err
+	}
+	return b.known.Graph.AddPass(ctx, p.Source, p.Dest)
 }
 
 func (b bankWithGraph) report(ctx context.Context, account, seenIn string) error {
