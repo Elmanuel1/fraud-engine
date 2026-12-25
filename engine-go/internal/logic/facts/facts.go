@@ -24,7 +24,8 @@ func NewMaker(s settings.Settings) Maker { return Maker{s, passing.ChainLimitsFr
 
 // Reach is how far back the recent payments of both accounts are needed.
 func (m Maker) Reach() model.Reach {
-	return model.Reach{Within: days(max(m.settings.PaymentHistory.Days, m.settings.MoneyTrail.Days)), Most: m.settings.PaymentHistory.MostPayments}
+	fast := time.Duration(m.settings.PassingOn.WithinHours) * time.Hour
+	return model.Reach{Within: max(days(m.settings.PaymentHistory.Days), days(m.settings.MoneyTrail.Days), fast), Most: m.settings.PaymentHistory.MostPayments}
 }
 
 // Known is everything the facts about one payment are made of.

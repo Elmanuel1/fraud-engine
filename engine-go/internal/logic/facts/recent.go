@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 )
 
@@ -16,7 +17,7 @@ func (m Maker) recent(k Known) map[string]float64 {
 	out, into := since(k.Around.Sender.Paid[model.Out], start), since(k.Around.Sender.Paid[model.In], start)
 	fast := m.settings.PassingOn.WithinHours
 	made := map[string]float64{
-		"amount":                                    m.size(p.Amount),
+		"amount":                                    m.size(float64(p.Amount)),
 		"share of balance":                          float64(p.Amount) / float64(max(1, p.Balance)),
 		"times usual amount":                        float64(p.Amount) / max(1, usual(p.Amount, all)),
 		"times largest amount":                      float64(p.Amount) / float64(max(1, all.Largest)),
@@ -26,9 +27,9 @@ func (m Maker) recent(k Known) map[string]float64 {
 		"receiver days since last payment":          m.daysSince(k.Around.Receiver.LastPayment, p.At),
 		"days since phone first seen":               m.daysSince(k.Around.PhoneSeen, p.At),
 		"times paid this receiver":                  float64(k.Around.Between.Count),
-		"total paid this receiver":                  m.size(k.Around.Between.Total),
+		"total paid this receiver":                  m.size(float64(k.Around.Between.Total)),
 		"sender payments in " + short(24*span.Days): float64(len(out)),
-		"sender received in " + short(fast):         m.size(sum(since(into, hoursBefore(p.At, fast)))),
+		"sender received in " + short(fast):         m.size(sum(since(k.Around.Sender.Paid[model.In], hoursBefore(p.At, fast)))),
 	}
 	brief, longer := span.ShortWindowHours, span.LongWindowHours
 	theirs := k.Around.Receiver.Paid
@@ -49,8 +50,8 @@ func (m Maker) summary(name string, paid []model.Paid) map[string]float64 {
 }
 
 // size makes the difference between 100 and 200 as large as between 1 million and 2 million.
-func (m Maker) size(amount int64) float64 {
-	return math.Log1p(float64(max(0, amount)) / float64(m.settings.Country.SmallUnits))
+func (m Maker) size(amount float64) float64 {
+	return math.Log1p(max(0, amount) / float64(m.settings.Country.SmallUnits))
 }
 
 // usual is this amount itself for a first payment.
@@ -71,11 +72,12 @@ func since(paid []model.Paid, start time.Time) []model.Paid {
 	return paid[first:]
 }
 
-func sum(paid []model.Paid) (total int64) {
+func sum(paid []model.Paid) float64 {
+	var total exact.Total
 	for _, one := range paid {
-		total += one.Amount
+		total.Add(one.Amount)
 	}
-	return total
+	return total.Float()
 }
 
 // others counts the accounts on the other side.

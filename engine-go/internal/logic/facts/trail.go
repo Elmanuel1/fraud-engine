@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 
+	"fraudengine/internal/logic/exact"
 	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 )
@@ -103,18 +104,19 @@ func (t *Trail) Add(paid model.PaidBy) {
 
 // parts are in the order in which the accounts first came up, because sums of fractions depend on the order.
 func parts(paid []model.Paid) (all []part) {
-	total, amounts := sum(paid), map[string]int64{}
+	total, amounts := sum(paid), map[string]*exact.Total{}
 	if total == 0 {
 		return nil
 	}
 	for _, one := range paid {
 		if _, found := amounts[one.Other]; !found {
 			all = append(all, part{other: one.Other})
+			amounts[one.Other] = &exact.Total{}
 		}
-		amounts[one.Other] += one.Amount
+		amounts[one.Other].Add(one.Amount)
 	}
 	for i := range all {
-		all[i].share = share(amounts[all[i].other], total)
+		all[i].share = share(amounts[all[i].other].Float(), total)
 	}
 	return all
 }
