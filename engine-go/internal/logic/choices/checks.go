@@ -96,7 +96,7 @@ var inOrder = [][]step{
 	{{"second_opinion.recent_days", 1}, {"second_opinion.history_days", 1}},
 }
 
-func outOfOrder(values map[string]any) (problems []string) {
+func contradictions(values map[string]any) (problems []string) {
 	all := maps.Collect(flat(values))
 	for _, steps := range inOrder {
 		names, numbers, wrong := []string{}, []int64{}, false
@@ -109,7 +109,21 @@ func outOfOrder(values map[string]any) (problems []string) {
 			problems = append(problems, fmt.Sprintf("%s must go up in that order, not %v", strings.Join(names, ", "), numbers))
 		}
 	}
-	return problems
+	return append(problems, tooManyPaths(all)...)
+}
+
+// mostPaths is how many paths the money trail may follow from one account, because every payment waits for it.
+const mostPaths = 100_000
+
+func tooManyPaths(all map[string]any) []string {
+	paths := int64(1)
+	for range all["money_trail.steps"].(int64) {
+		paths *= all["money_trail.widest"].(int64)
+	}
+	if paths <= mostPaths {
+		return nil
+	}
+	return []string{fmt.Sprintf("money_trail.widest and steps must give at most %s paths, not %s", wording.Thousands(mostPaths), wording.Thousands(paths))}
 }
 
 // RulesThatStopAlone names the rules whose points reach the stop level without any other sign.

@@ -57,8 +57,9 @@ func TestMistakesAreRefusedWithTheNameOfTheSetting(t *testing.T) {
 		"[money_chain]\nmost_percent = 99":        "money_chain.most_percent must be from 100 to 200",
 		"[customer_types]\nbusiness = [5]":        "customer_types.business must be a list of texts",
 		"[payment_pattern]\nsteadying_amount = 0": "payment_pattern.steadying_amount must be from 1 to",
-		"rules = 5":  "rules must be a section",
-		"[decisions": "cannot read the settings file",
+		"[money_trail]\nsteps = 5":                "must give at most 100,000 paths, not 9,765,625",
+		"rules = 5":                               "rules must be a section",
+		"[decisions":                              "cannot read the settings file",
 	} {
 		if _, err := load(t, text); err == nil || !strings.Contains(err.Error(), expected) {
 			t.Errorf("%q gave %v", text, err)

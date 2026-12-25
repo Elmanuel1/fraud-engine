@@ -37,3 +37,23 @@ func TestAProductThatFitsIsTheSameAsBefore(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestATotalCanBeLargerThanAnInt64(t *testing.T) {
+	for _, c := range []struct {
+		amounts []int64
+		want    float64
+	}{
+		{nil, 0},
+		{[]int64{1, 2, 3}, 6},
+		{[]int64{math.MaxInt64, math.MaxInt64}, math.Pow(2, 64)},
+		{[]int64{math.MaxInt64, math.MaxInt64, math.MaxInt64, math.MaxInt64}, math.Pow(2, 65)},
+	} {
+		var total Total
+		for _, amount := range c.amounts {
+			total.Add(amount)
+		}
+		if got := total.Float(); got != c.want {
+			t.Errorf("%v: got %v, want %v", c.amounts, got, c.want)
+		}
+	}
+}

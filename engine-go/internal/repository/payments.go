@@ -25,6 +25,18 @@ func (r *PaymentRepository) Find(ctx context.Context, txn string) (p model.Payme
 	return p, p.Txn != "", nil
 }
 
+// Connects says whether a saved payment belongs in the graph: it passed money on, and no report has cut that connection.
+func (r *PaymentRepository) Connects(ctx context.Context, txn string) (connects, saved bool, err error) {
+	row := r.db.QueryRow(ctx, `SELECT p.passed_on AND count(s.sign_id) = 0, true FROM payments p
+		LEFT JOIN payments same ON same.from_account = p.from_account AND same.to_account = p.to_account
+		LEFT JOIN warning_signs s ON s.account_id = p.to_account AND s.kind = $2 AND s.standing = $3 AND s.seen_in = same.payment_id
+		WHERE p.payment_id = $1 GROUP BY p.payment_id`, txn, model.SignReport, model.AsSign)
+	if err := ifAny(row, &connects, &saved); err != nil {
+		return false, false, fmt.Errorf("find payment %s: %w", txn, err)
+	}
+	return connects, saved, nil
+}
+
 // Add saves a payment that went through. It says false for one that was saved already, which stays as it is.
 func (r *PaymentRepository) Add(ctx context.Context, tx Tx, p model.Payment, found model.WorkedOut) (added bool, err error) {
 	done, err := tx.Exec(ctx, `INSERT INTO payments (payment_id, paid_at, from_account, to_account, amount, kind, device_id,

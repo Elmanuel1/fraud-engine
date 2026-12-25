@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 DEFAULTS = Path(__file__).with_name("defaults.toml")
 KINDS_OF_SIGN = {"REPORT", "WATCHLIST", "RING", "CHILD_OWNER", "NEW_ACCOUNT", "DORMANT", "RISKY_PAYER"}
 NOT_READ_BY_MODEL = ("decisions", "learned_model", "second_opinion")
+MOST_PATHS = 100_000  # that the money trail may follow from one account, because every payment waits for it
 
 # The safe range of a setting, from the first ending that fits its name
 RANGES = [("decisions.verify_at", 10, 100), ("decisions.hold_at", 30, 100), ("decisions.block_at", 50, 100),
@@ -143,8 +144,12 @@ def _contradictions(values):
                 ("payment_pattern.days and money_trail.days", [values["payment_pattern"]["days"], values["money_trail"]["days"]]),
                 ("second_opinion.recent_days and history_days",
                  [values["second_opinion"]["recent_days"], values["second_opinion"]["history_days"]])]
-    return [f"{names} must go up in that order, not {numbers}" for names, numbers in in_order
-            if any(a >= b for a, b in zip(numbers, numbers[1:]))]
+    problems = [f"{names} must go up in that order, not {numbers}" for names, numbers in in_order
+                if any(a >= b for a, b in zip(numbers, numbers[1:]))]
+    trail = values["money_trail"]
+    if (paths := trail["widest"] ** trail["steps"]) > MOST_PATHS:
+        problems.append(f"money_trail.widest and steps must give at most {MOST_PATHS:,} paths, not {paths:,}")
+    return problems
 
 
 def _read_only(values):

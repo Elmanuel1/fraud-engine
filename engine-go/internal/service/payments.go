@@ -25,30 +25,38 @@ type PaymentService struct {
 // Record saves a payment that went through, in either direction. After an error, call it again: nothing counts twice.
 func (s *PaymentService) Record(ctx context.Context, p model.Payment) error {
 	s.now.follow(ctx)
-	if _, saved, err := s.payments.Find(ctx, p.Txn); err != nil || saved {
+	connects, saved, err := s.payments.Connects(ctx, p.Txn)
+	if err == nil && !saved {
+		connects, err = s.recordNew(ctx, p)
+	}
+	if err != nil || !connects {
 		return err
 	}
-	passedOn, err := s.addToGraph(ctx, p)
-	if err != nil {
-		return err
+	// The graph comes last and goes by what was saved, so a second attempt completes the first.
+	return s.connections.graph.AddPass(ctx, p.Source, p.Dest)
+}
+
+func (s *PaymentService) recordNew(ctx context.Context, p model.Payment) (passedOn bool, err error) {
+	if passedOn, err = s.passesOn(ctx, p); err != nil {
+		return false, err
 	}
 	with, err := s.sharedBy(ctx, p)
 	if err != nil {
-		return err
+		return false, err
 	}
 	err = s.transactions.Run(ctx, func(tx repository.Tx) error { return s.save(ctx, tx, p, passedOn, with) })
 	if err != nil {
-		return fmt.Errorf("save payment %s: %w", p.Txn, err)
+		return false, fmt.Errorf("save payment %s: %w", p.Txn, err)
 	}
-	return nil
+	return passedOn, nil
 }
 
-// addToGraph leaves out loans, and payments to shops and billers.
-func (s *PaymentService) addToGraph(ctx context.Context, p model.Payment) (passedOn bool, err error) {
+// passesOn is never true for loans, and payments to shops and billers.
+func (s *PaymentService) passesOn(ctx context.Context, p model.Payment) (passedOn bool, err error) {
 	if !slices.Contains(model.QuickKinds, p.Kind) {
 		return false, nil
 	}
-	return s.connections.AddPayment(ctx, p)
+	return s.connections.PassesOn(ctx, p)
 }
 
 // save adds the payment and its warning signs together, going by what was known before it.

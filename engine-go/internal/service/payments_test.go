@@ -86,39 +86,61 @@ func TestAPaymentAndItsSignsAreSavedInOneTransaction(t *testing.T) {
 
 func second[T any](_ T, err error) error { return err }
 
-// losesConnection stops everything after the graph has the payment, and before PostgreSQL does.
-type losesConnection struct {
-	repository.GraphDatabase
-	stop context.CancelFunc
-}
+// noPasses cannot save that money was passed on.
+type noPasses struct{ repository.GraphDatabase }
 
-func (l losesConnection) Run(ctx context.Context, query string, values map[string]any) error {
-	err := l.GraphDatabase.Run(ctx, query, values)
+func (n noPasses) Run(ctx context.Context, query string, values map[string]any) error {
 	if strings.Contains(query, "PASSED_TO") {
-		l.stop()
+		return errBroken
 	}
-	return err
+	return n.GraphDatabase.Run(ctx, query, values)
 }
 
-func TestAPaymentOnlyTheGraphSavedIsCompletedTheSecondTime(t *testing.T) {
-	connections := &switchable{GraphDatabase: inMemory(t)}
+// receivers are the accounts that Ada passed money on to.
+func (w *town) receivers(graph repository.GraphDatabase) []string {
+	w.Helper()
+	found, err := graph.IDs(ctx, "MATCH (:Account {id: 'Ada'})-[:PASSED_TO]->(b:Account) RETURN b.id", nil)
+	w.must(err)
+	return found
+}
+
+func TestASecondAttemptCompletesTheGraphAsTheFirstOneWorkedItOut(t *testing.T) {
+	working := inMemory(t)
+	connections := &switchable{GraphDatabase: working}
 	w := newTown(t, connections)
 	w.pay(w.transfer("Chidi", "Ada", 0))
 	p := w.transfer("Ada", "Bola", 1)
-	working := connections.GraphDatabase
-	brief, stop := context.WithCancel(ctx)
-	defer stop()
-	connections.GraphDatabase = losesConnection{working, stop}
-	if err := w.Payments.Record(brief, p); !errors.Is(err, context.Canceled) {
+	connections.GraphDatabase = noPasses{working}
+	if err := w.Payments.Record(ctx, p); !errors.Is(err, errBroken) {
 		t.Fatalf("got %v", err)
 	}
+	// By now, the money that Ada passed on is no longer among the latest payments.
+	_, err := db.Engine.Exec(ctx, `INSERT INTO payments (payment_id, paid_at, from_account, to_account, amount, kind, passed_on, new_payer, times_usual, chain_length)
+		SELECT 'later ' || n, $1, 'Efe', 'Ada', 1, 'TRANSFER', false, false, 1, 1 FROM generate_series(1, 100) n`, noon.Add(2*time.Hour))
+	w.must(err)
 	connections.GraphDatabase = working
 	w.pay(p)
 	var saved int
 	var passedOn bool
 	w.must(db.Engine.QueryRow(ctx, `SELECT count(*), bool_or(passed_on) FROM payments WHERE from_account = 'Ada'`).Scan(&saved, &passedOn))
-	if saved != 1 || !passedOn {
-		t.Errorf("saved %d times, passed on: %v", saved, passedOn)
+	if saved != 1 || !passedOn || !slices.Equal(w.receivers(working), []string{"Bola"}) {
+		t.Errorf("saved %d times, passed on: %v, in the graph: %v", saved, passedOn, w.receivers(working))
+	}
+}
+
+func TestAPaymentSentAgainDoesNotConnectAVictimThatWasCutLoose(t *testing.T) {
+	graph := inMemory(t)
+	w := newTown(t, graph)
+	w.pay(w.transfer("Chidi", "Ada", 0))
+	p := w.transfer("Ada", "Bola", 1)
+	w.pay(p)
+	if got := w.receivers(graph); !slices.Equal(got, []string{"Bola"}) {
+		t.Fatalf("in the graph: %v", got)
+	}
+	w.must(w.Payments.Reported(ctx, p.Txn, noon.Add(2*time.Hour)))
+	w.pay(p)
+	if got := w.receivers(graph); len(got) != 0 {
+		t.Errorf("in the graph: %v", got)
 	}
 }
 
