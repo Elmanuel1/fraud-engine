@@ -68,9 +68,9 @@ type inUse struct {
 - When the id of the live settings has changed, the first payment that sees the new id loads the settings and stores the new version. Others that see the same id wait for that one load and take its result, so approved settings count from the next payment. `singleflight` of Go's own `x/sync` does this. The engine already has the module, through pgx. The load first looks at `current` again. When another load has just stored this id, it returns that version and reads nothing.
 - **An older load never replaces a newer version.** Loads of two ids can overlap. So a new version is stored in one step, under the lock `storing`: look at `current`, stop if its id is the same or higher, make the version and store it. Nothing is read from the database under this lock. A payment that has read a lower id than the one of `current` takes `current`. The id of the live settings only rises: a draft can be approved only while the settings it was based on are live, and going back writes a new row.
 - A payment waits two seconds at most for reading the id and for the load together. Then it goes on with the current version. The load itself goes on for the others, also when a payment is cancelled, for two seconds at most. After that it counts as failed. The limit is fixed in the code. The later reads of the payment have no limit of their own until task 11.
-- Settings that do not fit the model are refused as today (L6). The stored version then has the new id and the earlier settings, so the `ERROR` is logged once. It also keeps the id that its settings came from, for task 23.
+- Settings that do not fit the model are refused as today (L6). The stored version then has the new id and the earlier settings, so the `ERROR` is logged once.
 - When the settings cannot be read, or not in time, the payments that waited for that load all go on with the current version, with one `WARN` for the load. A payment that cannot read the id writes its own, as today. The next payment tries again. So settings that nobody can read never make payments queue one behind the other.
-- Task 23 changes the model in the same way and under the same lock. The new version has the new model and the settings of `current`. So a change of settings and a change of model at the same moment do not undo each other. What was refused for not fitting the other is tried again, as [its plan](training-plan.md#pull-request-23-change-models-while-running) says.
+- Task 23 changes the model in the same way and under the same lock. A change of settings and a change of model at the same moment do not undo each other, as [its plan](training-plan.md#pull-request-23-change-models-while-running) says.
 
 | Statement | Change |
 |---|---|
@@ -104,11 +104,13 @@ Only a report of the same payment counts here. Ada may have reported an earlier 
 - No: they stay apart.
 - Yes: `clearVictim` connects them again, and then asks once more. If a new report has come in between, the answer is now no, and it cuts again. So it ends as soon as no new report comes in.
 
-`Record` and `Reported` share this step. No lock is needed, because every payment and every report is saved before the graph is changed. Either the question finds TXN9, or TXN9 is connected after the cut. When a step fails, the call gives an error, and a repeat does it all again. A report that is sent again keeps the time of the first one, so it changes nothing (M3).
+`Record` and `Reported` share this step. No lock is needed, because every payment and every report is saved before the graph is changed. Either the question finds TXN9, or TXN9 is connected after the cut. When a step fails, the call gives an error, and a repeat does it all again. A report that is sent again keeps the time of the first one, so the connection between the accounts stays as it was.
+
+The graph can also fail while it connects TXN9. The bank then sends TXN9 again, and `Connects` must say yes, although TXN7 was reported. So `Connects` goes by the same rule: a payment belongs in the graph when it passed money on and was made after the newest report between the two accounts. Today any report between them makes it say no.
 
 | Statement | Change |
 |---|---|
-| `Connects`, whether a saved payment belongs in the graph | Also says whether this payment itself was reported, from the rows it reads already. Read once more when a second call lost to the first, and once more after each write to the graph. About 1 payment in 100 writes to it (C17) |
+| `Connects`, whether a saved payment belongs in the graph | Compares the time of the payment with the newest report between the two accounts. Also says whether this payment itself was reported. Both come from the rows it reads already. Read once more when a second call lost to the first, and once more after each write to the graph. About 1 payment in 100 writes to it (C17) |
 | The reads of `Connections.Suspicious` and `Sender`, then `ForgetPass` and `ForgetPhone` in the graph | Also by a call that finds its own payment reported, after its write or at the start of a repeat. They are the steps of `clearVictim`, as the report runs them |
 | New: whether a payment between the two accounts passed money on, with a `paid_at` after the latest `seen_at` of the reports of all payments between them | One `SELECT` on `payments` and `warning_signs`, after each cut in `clearVictim` and after each connection it makes. When the answer is yes, `AddPass` in the graph |
 
@@ -121,6 +123,7 @@ Tests:
 - Ada reports TXN7, and later passes money on to Bola with TXN9. TXN9 connects them. All 14 recorded banks give the same decisions.
 - TXN7 is then sent again, and in another test its report. Ada and Bola are still connected at the end, also when a second engine saves TXN9 between the cut and the question (M3).
 - TXN10, also from Ada to Bola, comes after TXN9 and is reported. Then TXN7 is sent again. No connection is left, also when the report of TXN10 arrives just before `clearVictim` connects them again (M17).
+- TXN7 is reported. TXN9 is saved, and the graph fails. TXN9 is sent again, and connects them (M5).
 - Cutting Ada loose fails at the graph. The call gives an error, and the repeat cuts her loose (M17).
 
 ## Pull request 9d: the proof and the speed
@@ -160,6 +163,7 @@ Each of these can already happen with two servers. None lets a payment go unchec
 | A check reads the database 10 to 25 times. A payment or report saved in between is seen by some reads and not by others | One view for all reads would hold a connection during the graph's part, and the graph would still have its own view |
 | Chidi pays Ada, and Ada passes it on within the same milliseconds. Ada's payment can be saved as "did not pass money on" with chain length 2 | The bank must send an account's payments in order. Out of order, the answer is also wrong when they come one after another. Task 11 says so in the API |
 | Ada reports Bola, and pays somebody else before the report has cut her loose. She can get a sign for standing close to suspects | The report saves Bola's sign first, because warning others matters more. With our starting settings this sign adds no points to a payment, and staff can answer "honest" |
+| Ada paid with a new phone and reported the payment, which cuts the phone from her account. She uses it again, and it is connected again. Then the bank repeats the payment or the report, and the phone is cut once more | A repeated report does this today. The next use of the phone connects it again |
 | Two reports by Ada and Bola about each other cut neither loose | It is the careful side |
 | Two "this account was quiet for long" signs instead of one | One kind counts once |
 | The staff's list can show a review that was answered a moment ago | It is right after the next refresh |
