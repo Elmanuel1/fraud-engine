@@ -45,9 +45,11 @@ The reasons are U33 and C26 in [decisions.md](decisions.md). The settings meant 
 
 | ID | Requirement | Task |
 |---|---|---|
-| P1 | If a draft changes a setting that affects the model or its results, and has no finished trial with the model in use, then the engine shall refuse to approve it. | 16 |
-| P2 | While task 16 is not built, the engine shall refuse to approve a draft that changes a setting that affects the model or its results. | 13 |
-| P3 | When a person goes back to an earlier version of the settings, the engine shall use it without a new trial. | 13 |
+| V1 | If a draft changes a setting that affects the model or its results, and has no finished trial with the model in use, then the engine shall refuse to approve it. | 16 |
+| V2 | While task 16 is not built and the bank has checked a payment, the engine shall refuse to approve a draft that changes a setting that affects the model or its results. | 13 |
+| V3 | When a person goes back to an earlier version of the settings, the engine shall use it without a trial. | 13 |
+| V4 | When a second person approves going back to our defaults, the engine shall use them without a trial. | 13 |
+| V5 | When the bank has fewer past payments than a trial must cover, the trial shall run over all there are, also when there are none. | 16 |
 
 ## The model
 
@@ -95,9 +97,9 @@ The reasons are U33 and C26 in [decisions.md](decisions.md). The settings meant 
 | Pattern | IDs |
 |---|---|
 | Always | M1, M7, M12, L1, L2, L5, D8, T1, T2, S1, S2 |
-| While | M13, M15, P2, S3 |
-| When | M2, M3, M6, M8, M10, M11, M14, M16, P3, L7, D1 to D7 |
-| If, then | M4, M5, M9, M17, P1, L3, L6, T3 |
+| While | M13, M15, V2, S3 |
+| When | M2, M3, M6, M8, M10, M11, M14, M16, V3 to V5, L7, D1 to D7 |
+| If, then | M4, M5, M9, M17, V1, L3, L6, T3 |
 | Where | L4 |
 
 ## Build order

@@ -287,10 +287,13 @@ While it is being checked, `status` is `checking` and `results` has those that a
   "from": "2026-11-01T00:00:00Z",
   "to": "2026-12-01T00:00:00Z",
   "payments": 90000,
+  "model_from_run": 41,
   "stopped_more": { "payments": 40, "reported_as_fraud": 3 },
   "stopped_fewer": { "payments": 5, "reported_as_fraud": 0 }
 }
 ```
+
+`model_from_run` is the training run whose model the trial used, or `null` for what the bank started with.
 
 `POST /settings-versions/12/decisions`, by a second person
 
@@ -425,7 +428,7 @@ These follow [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) for HTTP, [RFC 9
 | `403` | The call belongs to another API | |
 | `404` | There is no such address or thing | |
 | `405` | The address exists, but not with this method | `Allow` |
-| `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial | |
+| `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial with the model in use | |
 | `413` | The batch is larger than the setting allows | |
 | `415` | The body is not `application/json` | |
 | `503` | The engine cannot decide now | `Retry-After` |
