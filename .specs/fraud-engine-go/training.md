@@ -388,7 +388,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R19 | When a new model was compared, the Staff API shall give the comparison for each customer type and each way the fraud was known, and name the groups that got clearly worse. | 20, 24 |
 | R20 | When a person goes back to another model while a new one is side by side or ready, the engine shall refuse the new one in the same transaction. | 24 |
 | R21 | If a run is decided, then the database shall let the trainer change nothing in it. | 17 |
-| R22 | If a model cannot be loaded with the settings in use, then the engine shall not put it live. | 24 |
+| R22 | If a model cannot be loaded, or does not fit the settings that are live in the database, then the engine shall not put it live. | 24 |
 | R23 | The database shall refuse a live model that does not say who decided. | 17 |
 | R24 | While the days between runs are more than 0, when that many days have passed since the last run, the trainer shall start a scheduled run. | 21 |
 | R25 | While no model was trained and there are fewer frauds than the first run needs, the trainer shall skip each run and save why. | 21 |

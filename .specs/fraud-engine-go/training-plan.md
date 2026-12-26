@@ -237,7 +237,7 @@ Tests: the current model beside itself never disagrees. Stopped halfway through 
 
 Files: `internal/service/training/{interfaces,live_model}.go` (watches for another live run), `internal/service/fraud_use.go`, the engine's command of task 10, `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
 
-- Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
+- Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, and then changes over as below.
 - A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once. The change is made under the lock of 9b, and an older run never replaces a newer one. The id of the live run only rises, because going back adds a row.
 - The checks that new settings get from the model (L6), a new model gets from the settings.
 - **The newest settings and the newest model are tried together first.** A version also remembers the newest settings and the newest model that were loaded, even when they are not in use. When either changes, the engine tries three things in this order, under the lock, and takes the first that fits: the newest settings with the newest model, then the one that has just come with the other one in use, then what is in use already. When the newest two are not both in use, it writes one `ERROR` for that change.
@@ -259,7 +259,7 @@ Files: the commands of the engine and the Staff API, `internal/controller/traini
 | Train now | `INSERT ... ON CONFLICT DO NOTHING` of a `WAITING` run, on `one_active_run`. When it adds no row, `SELECT` the id of the active run for the `409` |
 | A repeat, before each decision and each going back | `SELECT` this run, or the live run. The same decision already saved, or that model already in use, gives `200` and changes nothing |
 | List, and one run | One `SELECT`, without the model's text |
-| Use it | The model is loaded and checked first. Then `SELECT` this run `FOR UPDATE` where it is `READY`, `UPDATE` the live run to `REPLACED`, and `UPDATE` this one to `LIVE` |
+| Use it | The model is loaded and checked first, with the settings that are live in the database, also when this copy could not use them yet. Then `SELECT` this run `FOR UPDATE` where it is `READY`, `UPDATE` the live run to `REPLACED`, and `UPDATE` this one to `LIVE` |
 | By itself, each minute, when the setting says so | `SELECT` a `READY` run. Then the same, with `SETTING` as `decided_by`, the time, and a fixed note |
 | Refuse | `UPDATE` to `REJECTED` where it is `SIDE_BY_SIDE` or `READY` |
 | Go back, to a `REPLACED` run or the start | `SELECT` the active run `FOR UPDATE`, and `UPDATE` it to `REJECTED` when it is side by side or ready. `UPDATE` the live run to `REPLACED`. `INSERT` the `ROLLBACK` run as `LIVE`, with the id of the run it came from in `numbers` |
