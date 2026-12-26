@@ -49,6 +49,8 @@ An address names a thing, and the method says what happens to it. `GET` reads an
 | `POST` | `/webhooks/{webhook_id}/secrets` | A new secret. The old one works for one more day | `201` |
 | `DELETE` | `/webhooks/{webhook_id}` | Stop sending to it | `204` |
 
+The five calls for training a model, from "train now" to going back, are in [training.md](training.md#the-staff-api).
+
 ### Not placed yet
 
 | Method | Address | What it does |
@@ -430,7 +432,7 @@ These follow [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) for HTTP, [RFC 9
 
 - `hold` and `block` come with status `201` or `200` too. The request worked, and the decision is in the body.
 - Any status other than `201` or `200` on a check, or no answer in time, means the payment does not go.
-- `PUT` is safe to repeat by the standard. HTTP does not promise that for `POST`, so the API does: sending the same details again changes nothing. The exceptions create something new each time: a draft of new settings, a webhook, a secret and a test message.
+- `PUT` is safe to repeat by the standard. HTTP does not promise that for `POST`, so the API does: sending the same details again changes nothing. The exceptions create something new each time: a draft of new settings, a webhook, a secret, a test message and a training run that starts after the last one ended.
 - An id inside an address is percent-encoded, so a `/` in a bank's own id cannot change the address.
 
 An error has the type `application/problem+json`:
