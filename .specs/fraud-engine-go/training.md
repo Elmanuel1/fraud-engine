@@ -38,14 +38,14 @@ The process is the same whatever is trained: pick the examples, train, compare, 
 | Step | The foundation does | A use plugs in | Fraud | Example: teaching a language model on GPUs |
 |---|---|---|---|---|
 | Pick the examples | Starts runs by schedule or by hand. Saves what was learned from | Which examples, and whether there are enough good ones | The bank's payments and reports | Questions with good answers |
-| Train | Starts the training, watches it, stops it, tries again | The training program, and the place where it runs | `train.py`, on the trainer's machine | A GPU program, on a cluster of many machines |
-| Compare | Runs the comparison with the live model, and saves the result | The test, and what "better" means | More payments right, and no group of answers worse | A higher score on questions kept apart |
+| Train | Starts the training, watches it, stops it, tries again. Saves the model | The training program, the place where it runs, and the text to save for the model | `train.py`, on the trainer's machine | A GPU program, on a cluster of many machines |
+| Compare | Runs the comparison with the live model, and saves the result | The test, and what "better" means | Clearly better for fraud or for honest payments, and not worse for the other | A higher score on questions kept apart |
 | Side by side | Counts each day once, for the days set | What to count for a day | Payments stopped, warned about and let go | Both models' answers to yesterday's questions |
 | Go live, go back | One live model, by a person or by itself | How the running program loads a model | The engine reads the JSON file | The program that answers loads the files from their address |
 
 **The training program.** It can be in any language. It finds the examples and its settings in one folder, and leaves the model in another. Exit code 0 means that it worked. Otherwise it leaves the reason in a file. Amazon SageMaker runs its customers' training programs in the same way.
 
-**The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. A job is named after its run, and the run saves that name. So a restarted trainer finds a job on a cluster again and does not start it twice. A place gets the examples, so for a bank it must be on the bank's own servers.
+**The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. A restarted trainer finds a job on a cluster again and does not start it twice. A job that failed is started anew, and one that nobody needs is stopped. A place gets the examples, so for a bank it must be on the bank's own servers.
 
 **The model.** The run saves a text that only the use understands. For fraud it is the whole model, 6 MB. A model of many gigabytes stays in a file store, and the text is its address. Files at that address must never change.
 
@@ -60,7 +60,7 @@ Each part can be extended, deployed and scaled without the others (U32).
 
 | Part | Extend | Deploy | Scale |
 |---|---|---|---|
-| Engine | Another kind of model is loaded by the use's own part | On its own, one copy after another. Payments go on | More copies. They share nothing but the database |
+| Engine | Another kind of model is loaded by the use's own part | On its own, one copy after another. Payments go on | More copies. They share the database and the graph, so more than one copy needs the graph service that is not chosen yet (U4) |
 | Staff API's training calls | Another use has the same calls | With the Staff API | More copies. They keep nothing in memory |
 | Trainer | Another use, training program or place | On its own. Payments do not need it | A second copy takes over when the first stops. The training itself scales in its place: a bigger machine, or many |
 | Database | New tables and columns are added. None is changed or removed while a program uses it | First, as a step of its own (U3) | Copies for reading. `payment_checks` can later be divided by month (P23) |
@@ -95,9 +95,9 @@ Each part can be extended, deployed and scaled without the others (U32).
 1. Take the waiting run. A database rule allows one active run at a time, also with two trainers.
 2. Save the settings the run starts with. Then check the data, in this order. No model was trained yet and there are fewer than 1,000 frauds: skipped. No fraud at all was reported in the last 30 days, so reports have stopped arriving, or a fact is missing or is not a number: failed. A scheduled run with fewer than 20 new frauds: skipped.
 3. Split by time. Payments made 30 to 44 days ago are the test. The model learns only from payments before them.
-4. Train with `train.py`, giving it the examples in the order of their ids.
+4. Save which examples it learns from. Then train with `train.py`, giving it the examples in the order of their ids.
 5. Compare. Go gives every fraud of the test days, and at most 700,000 honest payments, to both models and applies the same decision rules as the engine, starting from the saved rules' decision. The current model is the live run's, or else the one in `FRAUD_MODEL_FILE`, which the trainer is given too. With neither, the rules' decision itself takes its place.
-6. Save the model, its numbers, the examples it learned from and the version of the code. If somebody went back to another model since step 1, compare again with that one first. The result is `SIDE_BY_SIDE` or `NOT_BETTER`.
+6. Save the model, its numbers and the version of the code. If somebody went back to another model since step 1, compare again with that one first. The result is `SIDE_BY_SIDE` or `NOT_BETTER`.
 7. After 7 days side by side, the run is `READY`. A person can use it, or it goes live by itself.
 
 A new model is **better** when the payments it gets right and the current one gets wrong clearly outnumber the opposite. This is counted separately for fraud and for honest payments: better in one, and not worse in the other. "Clearly" means a difference larger than twice the square root of the payments on which they disagree. So a model goes further only when there is something to gain.
@@ -128,7 +128,7 @@ Each run saves the ids of the checks it learned from, in two lists: fraud and ho
 
 | What happens | Result |
 |---|---|
-| The trainer stops halfway | It marks its run as alive every minute. After 10 minutes of silence the run starts again. When it was told to stop, the run starts again at once, and the attempt does not count. A run gets 3 attempts in all, and one that goes silent on its third is `FAILED`. Nothing else has changed, so starting again is safe |
+| The trainer stops halfway | It marks its run as alive every minute. After 10 minutes of silence another trainer takes the run. A run gets 3 attempts in all. An attempt does not count when the trainer was told to stop, or when the training still goes on in another place. Nothing else has changed, so starting again is safe |
 | The third attempt fails, or the data is wrong | `FAILED`, with the reason, and one `ERROR` line. Payments go on with the current model |
 | The copy of the database is unreachable or cancels a long read | The same. Each day of payments is read separately, so reads are short |
 | The model cannot be loaded, or needs a fact the engine does not make | It does not go live. The engine loads it before it changes anything |
@@ -196,7 +196,7 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   asked_at      timestamptz NOT NULL,
   alive_at      timestamptz,              -- the trainer's last sign of life
   finished_at   timestamptz,
-  learned_until timestamptz,              -- the last day it learned from. Empty when it did not train
+  learned_until timestamptz,              -- the last day it learned from. Empty until the examples are picked
   learned_from  jsonb,                    -- what it learned from. For fraud: the ids of the saved decisions, as fraud and as honest
   code_version  text,                     -- the commit of the trainer
   numbers       jsonb,                    -- the run's settings, its job, examples used and left out, the comparison, each day side by side
@@ -339,13 +339,13 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R3 | While a run is waiting, running, side by side or ready, the Staff API shall refuse to start another. | 17, 24 |
 | R4 | The trainer shall learn only from payments made before the test days. | 19 |
 | R5 | While the data passes the checks of R26, when a scheduled run finds fewer new frauds than the settings ask for, the trainer shall skip it and save why. | 21 |
-| R6 | If the trainer stops during a run, then the trainer shall start that run again, up to 3 attempts in all. | 21 |
+| R6 | If the trainer stops during a run, then the trainer shall start that run again, up to 3 attempts that count. | 21 |
 | R7 | When the new model is not clearly better, the trainer shall save the run as `NOT_BETTER`. | 20 |
 | R8 | While `goes_live` is `by_itself`, the engine shall put a ready model live within a minute and save `SETTING` as the one who decided. | 24 |
 | R9 | When a model goes live, each copy of the engine shall use it within a minute, without delaying a payment. | 23 |
 | R10 | If the live model cannot be loaded, then the engine shall keep its current model and log an `ERROR`. | 23 |
 | R11 | When a new model is better, the trainer shall score each live payment with it for the days side by side that the settings give, without changing or delaying a decision. | 22 |
-| R12 | When a run trains a model, the trainer shall save which checks it learned from and the version of its code. | 21 |
+| R12 | Before a run trains a model, the trainer shall save which checks it learns from and the version of its code. | 21 |
 | R13 | While no model is in use, the trainer shall compare a new model with the rules' decisions. | 20, 22 |
 | R14 | When a person goes back to what the bank started with, each copy of the engine shall use `FRAUD_MODEL_FILE`, or the rules alone, within a minute. | 23, 24 |
 | R15 | When a payment that went through is reported as fraud, the engine shall save its id and the time of the report, for every kind of payment. | 18 |

@@ -23,14 +23,23 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 | 21b The foundation | Nothing | 4 | 17, 21a |
 | 21c The fraud trainer | Nothing. The bank starts it when 24 is live | 2 | 20, 21b |
 | 22 Side by side | Nothing, for the same reason | 3 | 21c |
-| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 17 |
+| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 21b |
 | 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21c, 22, 23 |
 
 The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.
 
 **Foundation and fraud.** [The foundation](training.md#one-foundation-for-any-kind-of-model) is in the folders `internal/{model,service,repository,controller}/training`. Everything else here is about fraud or belongs to the engine, except `internal/logic/comparison`, which counts "yes" and "no" answers and knows nothing of fraud.
 
-`service/training` has four interfaces: `Use` (examples, comparison, a day side by side, whether a model can be loaded), `Place` (start, state, stop), `Runs` (the database) and `Settings`. The commands put them together. A new linter rule lets the four folders use only each other, as [the folders](plan.md#the-folders) allow, and the shared error format of the Staff API. `repository/training` may also use PostgreSQL.
+`service/training` has four interfaces, and the commands put them together:
+
+| Interface | What it gives |
+|---|---|
+| `Use` | The examples and whether there are enough. The training program. The text to save, made from the folder the program left. The comparison. From 22, a day side by side. From 23, whether a model can be loaded |
+| `Place` | Start a job. Its state: going on, done with its folder, failed with a reason, or not known. Stop it |
+| `Runs` | The database |
+| `Settings` | The foundation's three settings, and the use's own |
+
+A new linter rule lets the four folders use only each other, as [the folders](plan.md#the-folders) allow, and the shared error format of the Staff API. `repository/training` may also use PostgreSQL.
 
 ## Pull request 17: the tables and the rights
 
@@ -132,7 +141,7 @@ Tests, on a practice bank: the examples are exactly those the table names (R4). 
 
 ## Pull request 20: the comparison
 
-Files: `internal/logic/comparison/{counts,better,groups}.go`, `internal/service/fraud_comparison.go`, their tests.
+Files: `internal/logic/comparison/{counts,better,groups}.go`, `internal/service/fraud_comparison.go`, `internal/logic/learned/file.go` (also reads from memory), their tests.
 
 This is what "better" means for fraud. It gives the facts of each test payment to both models, then calls `WithModel` with the saved rules' decision and `in_review`. The current model is the live run's, or the one in `FRAUD_MODEL_FILE`. With neither, the rules' decision stands in for the current model's (R13). It counts right and wrong for fraud and for honest payments, for all and for each group. No new statement: the facts and the customer types come from 19b.
 
@@ -157,21 +166,30 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 |---|---|
 | Is a run due, by the days between runs | `SELECT` the newest runs, and the settings in use |
 | Add a scheduled run | `INSERT ... ON CONFLICT DO NOTHING`, on `one_active_run` |
-| Take a waiting run, or one silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with one more attempt, or to `FAILED` after the third, in one transaction. The first attempt also saves the settings in use in `numbers`. Later attempts and side by side read them from there |
-| Sign of life, each minute | `UPDATE alive_at`, where the attempt number is still its own |
-| The job's name, once the training has started | `UPDATE numbers`, where the attempt number is still its own |
-| The training fails | `UPDATE` to `WAITING` with the reason, or to `FAILED` on the third attempt, where the attempt number is still its own |
-| Told to stop | `UPDATE` to `WAITING`, and one more stop in `numbers`, where the attempt number is still its own. Stops are taken off when the three attempts are counted. The attempt number itself never goes down, so a late trainer is always recognised |
-| Finish | In one transaction: `SELECT` its own run `FOR UPDATE`, where the attempt number is still its own. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
+| Take a `WAITING` run, or a `RUNNING` one that is silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with the next attempt number, in one transaction. The first time, it also saves the settings in use in `numbers`. Later steps read them from there |
+| What the last run that trained learned from, and the live model | `SELECT learned_from` of the newest run with a model that is not a `ROLLBACK`. `SELECT model` of the live run |
+| Save the examples, before the training starts | `UPDATE learned_from` and `learned_until`, and the days of the test in `numbers`. A run that already has them keeps them, so nothing is picked twice |
+| Sign of life, each minute | `UPDATE alive_at` |
+| An attempt fails | `UPDATE` to `WAITING` with the reason and one more failure in `numbers`. On the third failure, the place first stops the job, and then the run becomes `FAILED` |
+| Told to stop | `UPDATE` to `WAITING`. It is not a failure |
+| Finish | In one transaction: `SELECT` its own run `FOR UPDATE`. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
-The training program gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason. A place names each job after its run, so starting the same one again gives the job that is already there.
+**Late trainers.** From the sign of life on, and when it saves the examples, each statement changes the run only while it is still `RUNNING` with the trainer's own attempt number. That number only goes up. A trainer that changes no row stops working on the run.
+
+**What counts as a failure.** The training or a later step fails. Or the trainer was silent, and the place says that the job is not going on. When the job is still going on, the next trainer follows it, and nothing is counted.
+
+**The job's name** is the run's id and the number of trainings that failed, which is in `numbers`. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
+
+**The training program** gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason.
 
 Tests, with two made-up uses and no fraud part in the program (R31): loans, trained on this machine, and a large model that trains in a made-up other place, is judged by a score and is saved as an address.
 
 - It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run.
-- Told to stop, it gives its run back, and three such stops do not fail the run (R32). The next trainer follows a training in the other place and starts no second one, also when the first trainer stopped before it saved the job's name (R33).
+- Told to stop, it gives its run back, and three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
+- The next trainer follows a training in the other place and starts no second one, also when three trainers went silent meanwhile (R33). The run keeps the examples it started with, also when a new answer arrived in between.
+- A training that failed in the other place gets a new job. After the third failure, no job is left running.
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
-- A training that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders are gone after success and after failure.
+- A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders are gone after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).
 - A wrong password and a wrong certificate are each counted. Five of the trainer's [signals](training.md#signals) have the right value after a run that failed, was skipped and is ready.
 
@@ -179,7 +197,7 @@ Tests, with two made-up uses and no fraud part in the program (R31): loans, trai
 
 Files: `cmd/trainer/main.go`, `internal/service/{fraud_use,enough_fraud}.go`, their tests, `README.md`.
 
-It plugs the fraud part into the foundation, with `train.py` as the training program. It has no new statement.
+It plugs the fraud part into the foundation, with `train.py` as the training program. Its statements are those of 19b and 21b.
 
 It reads its settings from environment variables: both database addresses, `FRAUD_MODEL_FILE` as the engine has it, the folder for temporary files and the command for Python. It has no address of its own that others can call. It is packaged as task 10 packages the engine, with Python and the fixed libraries added.
 
@@ -187,7 +205,7 @@ Tests: too few new frauds gives `SKIPPED` (R5), also before the first model (R25
 
 ## Pull request 22: side by side
 
-Files: `internal/service/training/side_by_side.go`, `internal/repository/training/runs.go`, and for fraud `internal/logic/comparison/days.go`, `internal/repository/checks_of_a_day.go`, `internal/service/fraud_day.go`, their tests.
+Files: `internal/service/training/{interfaces,steps,side_by_side}.go`, `internal/repository/training/runs.go`, `internal/logic/comparison/days.go`, and for fraud `internal/repository/checks_of_a_day.go`, `internal/service/{fraud_use,fraud_day}.go`, their tests.
 
 The first day is the first whole day after the run became `SIDE_BY_SIDE`. The run saves that date when it finishes training.
 
@@ -202,7 +220,7 @@ Tests: the current model beside itself never disagrees. Stopped halfway through 
 
 ## Pull request 23: change models while running
 
-Files: `internal/logic/learned/file.go` (also reads from memory), `internal/service/training/live_model.go` (watches for another live run), `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
+Files: `internal/service/training/{interfaces,live_model}.go` (watches for another live run), `internal/service/fraud_use.go`, the engine's command of task 10, `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
 
 - Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
 - A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once.
@@ -217,7 +235,7 @@ Tests: payments go on during the change, and each uses one model (R9). A broken 
 
 ## Pull request 24: the Staff API's five calls, and going live
 
-Files: `internal/controller/training/runs.go`, `internal/service/training/{going_live,requests}.go`, `internal/model/training/errors.go`, `internal/repository/training/decisions.go`, their tests, `.specs/fraud-engine-go/api-formats.md`.
+Files: the commands of the engine and the Staff API, `internal/controller/training/runs.go`, `internal/service/training/{going_live,requests}.go`, `internal/model/training/errors.go`, `internal/repository/training/decisions.go`, their tests, `.specs/fraud-engine-go/api-formats.md`.
 
 | Call | Statements, in one transaction each |
 |---|---|
