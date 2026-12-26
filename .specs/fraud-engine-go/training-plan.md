@@ -240,13 +240,14 @@ Files: `internal/service/training/{interfaces,live_model}.go` (watches for anoth
 - Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
 - A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once. The change is made under the lock of 9b, from the settings in use at that moment, and an older run never replaces a newer one. The id of the live run only rises, because going back adds a row.
 - The checks that new settings get from the model (L6), a new model gets from the settings.
+- **What was refused is tried again when the other one changes.** Say settings 7 were refused because they do not fit the model in use. A new model goes live. Its version gets the id of the settings it really uses, 6. So the next payment sees that 7 is live, loads it and checks it against the new model. The other way round, a new version of the settings forgets which run was refused, so within a minute the live run is loaded and checked again.
 
 | Step | Statement |
 |---|---|
 | Which model is live, each minute | `SELECT id` where `LIVE`, by `one_live_model` |
 | Load it | `SELECT model` by id |
 
-Tests: payments go on during the change, and each uses one model (R9). Settings and a model that change at the same moment are both in use afterwards. A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
+Tests: payments go on during the change, and each uses one model (R9). Settings and a model that change at the same moment, and fit each other, are both in use afterwards, in either order. That holds too when the first to arrive was refused because it did not fit the earlier other one. A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
 
 ## Pull request 24: the Staff API's five calls, and going live
 
