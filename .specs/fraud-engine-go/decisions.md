@@ -46,7 +46,8 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U28 | There are scheduled and manual runs. A run needs no approval; only the schedule does. No approval process is built for training. One can be added later. | "We have scheduled runs or manual runs", "The only approval is to create the schedule", "I don't want us to build approval process around it. We can layer approval some library or something later" (2026-12-25) |
 | U29 | Each bank chooses how a better model goes live: a person presses a button, or it starts by itself. | "You have to provide the two options to users. Look, these are company level decisions" (2026-12-25) |
 | U30 | The choices about training are shown when a bank first sets up the engine, with starting values filled in. The bank can skip them and set them later. | "when you set up for the first time, right, it shows you ways to configure your applications", "You can set it later" (2026-12-25) |
-| U31 | The parts that train can be used for something other than fraud. What is about fraud is a separate part that plugs into them. | "I want the components in a way that I can reuse. If I don't want to do fraud, for example, I can reuse it to do something else" (2026-12-25) |
+| U31 | Training is one foundation for any kind of model, also one trained on GPUs. The process is the same, and each use plugs in its own work. Fraud is the first use. | "I want the components in a way that I can reuse. If I don't want to do fraud, for example, I can reuse it to do something else", "I need them to have the same foundation because the process is the same, but you can then extend it based on what you want" (2026-12-25) |
+| U32 | Each part can be extended, deployed and scaled on its own. | "Make sure that each part is extensible and deployable, scalable" (2026-12-25) |
 
 ## Who calls the engine
 

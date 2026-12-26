@@ -26,28 +26,48 @@ It is part of this engine, and each bank has an installation of its own (U23). A
 | Part | What it does |
 |---|---|
 | Engine | Saves each decision with its facts. Uses the live model |
-| Trainer | A new program in Go. Picks the examples and their answers, gives them to `train.py`, compares the models and saves the result. Python only trains (U6) |
+| Trainer | A new program in Go, on [a foundation that other uses can share](#one-foundation-for-any-kind-of-model). Picks the examples and their answers, gives them to `train.py`, compares the models and saves the result. Python only trains (U6) |
 | Staff API | "Train now", the list of runs, using or refusing a model, going back, and the [training settings](#settings-staff-can-change) |
 
 The trainer has two database addresses. It reads payments from a copy, and takes and saves its runs in the main database, because a copy cannot be written to. Both can be the same address. It has a database user of its own, which can change only `training_runs`.
 
-## Using it for something else
+## One foundation for any kind of model
 
-The parts that train know nothing about fraud (U31). They ask whether something is "yes" or "no". Here, "yes" means that Ada's payment was fraud. For loans, it could mean that Bola did not pay back.
+The process is the same whatever is trained: pick the examples, train, compare, run side by side, go live, go back. That process is the foundation, and it knows nothing about fraud (U31). Each use plugs its own work into the steps. Fraud is the first use. The last column is an example and is not built.
 
-| General part, used again as it is | Fraud part, written again for each use |
-|---|---|
-| Scheduled and manual runs, skipping, starting again | The examples: which are "yes", which are "no", their facts and their groups |
-| Splitting by time, and training with `train.py` | The saved decisions of one day |
-| The comparison, and side by side | What the decision would be with a given model |
-| Going live, going back, the Staff API's five calls, and the trainer's metrics | Whether a model can be used at all |
-| The tables `training_runs` and `fact_lists` | The tables `payment_checks` and `fraud_reports` |
+| Step | The foundation does | A use plugs in | Fraud | Example: teaching a language model on GPUs |
+|---|---|---|---|---|
+| Pick the examples | Starts runs by schedule or by hand. Saves what was learned from | Which examples, and whether there are enough good ones | The bank's payments and reports | Questions with good answers |
+| Train | Starts the training, watches it, stops it, tries again | The training program, and the place where it runs | `train.py`, on the trainer's machine | A GPU program, on a cluster of many machines |
+| Compare | Runs the comparison with the live model, and saves the result | The test, and what "better" means | More payments right, and no group of answers worse | A higher score on questions kept apart |
+| Side by side | Counts each day once, for the days set | What to count for a day | Payments stopped, warned about and let go | Both models' answers to yesterday's questions |
+| Go live, go back | One live model, by a person or by itself | How the running program loads a model | The engine reads the JSON file | The program that answers loads the files from their address |
 
-- The fraud part is one Go interface with four functions, one for each of its first four rows. The general part gets it when the program starts.
-- The general part never opens a model. It hands the saved text to the fraud part, so another use can also have another kind of model.
-- The linter fails the build when the general part uses a fraud part. A test runs the whole general part on made-up loans.
-- One installation learns one thing. Another use is another program, with a database of its own.
-- The values of the training settings are general. Saving and approving them belongs to the engine's own settings, so another use brings its own way to save them, or keeps the starting values.
+**The training program.** It can be in any language. It finds the examples and its settings in one folder, and leaves the model in another. Exit code 0 means that it worked. Otherwise it leaves the reason in a file. Amazon SageMaker runs its customers' training programs in the same way.
+
+**The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. The run saves the name of the job, so a restarted trainer finds a job on a cluster again and does not start it twice. A place gets the examples, so for a bank it must be on the bank's own servers.
+
+**The model.** The run saves a text that only the use understands. For fraud it is the whole model, 6 MB. A model of many gigabytes stays in a file store, and the text is its address. Files at that address must never change.
+
+- The linter fails the build when the foundation uses anything about fraud. Two made-up uses prove the foundation: loans, and a large model that trains somewhere else, is judged by a score and is saved as an address.
+- A use has settings of its own. Only three belong to the foundation: `goes_live`, the days between runs and the days side by side. The use also says where settings are saved. For fraud, that is the engine's settings with their approval.
+- The counting of right and wrong answers knows nothing of fraud either, so another use with "yes" or "no" answers, such as loans, can take it as it is.
+- One installation trains one kind of model. Another use is another program on the same foundation, with a database of its own.
+
+## Each part on its own
+
+Each part can be extended, deployed and scaled without the others (U32).
+
+| Part | Extend | Deploy | Scale |
+|---|---|---|---|
+| Engine | Another kind of model is loaded by the use's own part | On its own, one copy after another. Payments go on | More copies. They share nothing but the database |
+| Staff API's training calls | Another use has the same calls | With the Staff API | More copies. They keep nothing in memory |
+| Trainer | Another use, training program or place | On its own. Payments do not need it | A second copy takes over when the first stops. The training itself scales in its place: a bigger machine, or many |
+| Database | New tables and columns are added. None is changed or removed while a program uses it | First, as a step of its own (U3) | Copies for reading. `payment_checks` can later be divided by month (P23) |
+
+- **New versions.** The database changes first, then the engine, then the trainer. During the change, each new version works with the earlier version of the other parts.
+- **Stopping the trainer.** When it is told to stop, it gives its run back, and this does not count as an attempt. A training on its own machine stops. One on a cluster goes on, and the next trainer finds it.
+- **Fraud needs one machine.** A run learns from at most 312,000 honest payments and the frauds, however large the bank is. If that ever becomes too slow, the 150 trees can be trained on several machines and put together, because no tree needs another. That is another place, and is not built.
 
 ## What it learns from
 
@@ -102,13 +122,13 @@ A day is counted as a whole and saved once. After a restart, a day that was not 
 
 ## Knowing what a model learned from
 
-Each run saves the ids of the checks it learned from, in two lists: fraud and honest. Saved checks are never changed or deleted, so the same examples can be read again years later, also when new reports have changed the answers since. The code also fixes the versions of Python, scikit-learn and numpy. With the examples in the same order, the same model can be made again. Task 19 tests this. For 10,000 frauds and 312,000 honest payments, the lists take at most 2.6 MB.
+Each run saves the ids of the checks it learned from, in two lists: fraud and honest. Saved checks are never changed or deleted, so the same examples can be read again years later, also when new reports have changed the answers since. The code also fixes the versions of Python, scikit-learn and numpy. With the examples in the same order, the same model can be made again. Task 19 tests this. For 10,000 frauds and 312,000 honest payments, the lists take about 5 MB. That is an estimate, and task 19 measures it.
 
 ## When something goes wrong
 
 | What happens | Result |
 |---|---|
-| The trainer stops halfway | It marks its run as alive every minute. After 10 minutes of silence the run starts again. A run gets 3 attempts in all, and one that goes silent on its third is `FAILED`. Nothing else has changed, so starting again is safe |
+| The trainer stops halfway | It marks its run as alive every minute. After 10 minutes of silence the run starts again. When it was told to stop, the run starts again at once, and the attempt does not count. A run gets 3 attempts in all, and one that goes silent on its third is `FAILED`. Nothing else has changed, so starting again is safe |
 | The third attempt fails, or the data is wrong | `FAILED`, with the reason, and one `ERROR` line. Payments go on with the current model |
 | The copy of the database is unreachable or cancels a long read | The same. Each day of payments is read separately, so reads are short |
 | The model cannot be loaded, or needs a fact the engine does not make | It does not go live. The engine loads it before it changes anything |
@@ -177,12 +197,11 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   alive_at      timestamptz,              -- the trainer's last sign of life
   finished_at   timestamptz,
   learned_until timestamptz,              -- the last day it learned from. Empty when it did not train
-  yes_examples  bigint[],                 -- the saved decisions it learned from as "yes": here, fraud
-  no_examples   bigint[],                 -- and as "no": here, honest
+  learned_from  jsonb,                    -- what it learned from. For fraud: the ids of the saved decisions, as fraud and as honest
   code_version  text,                     -- the commit of the trainer
-  numbers       jsonb,                    -- the run's settings, examples used and left out, the comparison, each day side by side
+  numbers       jsonb,                    -- the run's settings, its job, examples used and left out, the comparison, each day side by side
   problem       text,                     -- why it was skipped or failed
-  model         text,                     -- the JSON file, about 6 MB. Empty on a LIVE row: what the bank started with
+  model         text,                     -- for fraud the JSON file, about 6 MB. Empty on a LIVE row: what the bank started with
   decided_by    text,                     -- a person, or SETTING when it goes live by itself
   decided_at    timestamptz,
   note          text,
@@ -279,7 +298,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | 18 | **Save every decision with its facts, and every report** | The saved facts equal those of `trainingfacts` on a practice bank. A reported withdrawal is saved. Speed is measured |
 | 19 | **Pick the examples and train from the database** | On a practice bank, the examples are those the table above names. No payment from the test days is learned from. The same examples give the same model twice |
 | 20 | **The comparison** | The same model against itself gives `NOT_BETTER`. A model trained on wrong answers does too. It works with no model in use. A model made worse for students only is marked |
-| 21 | **The trainer runs by itself**: schedule, the settings staff change, skipping, starting again, metrics | It is stopped at each step and finishes after a restart. Two trainers do one run. A changed setting counts from the next run |
+| 21 | **The foundation, and the trainer that runs by itself**: schedule, the settings staff change, skipping, starting again, metrics | It is stopped at each step and finishes after a restart. Two trainers do one run. Two made-up uses run on the same foundation. A changed setting counts from the next run |
 | 22 | **Side by side** | The current model beside itself never disagrees. Decisions and their speed are unchanged. A restart or a second trainer counts no payment twice. A refusal only the new model doubts gets the decision the engine would give |
 | 23 | **The engine changes models while it runs** | Payments go on during the change. A broken model is refused. A restart keeps the live one. Going back to the start works with a file and with the rules alone |
 | 24 | **The Staff API's five calls, and going live by itself** | With `person`, nothing goes live until somebody presses the button. With `by_itself`, it does so once, with many engine copies. A repeated decision or going back changes nothing. A repeated "train now" gets `409` while a run is active. Going back refuses a model that is side by side |
@@ -306,7 +325,10 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | TR16 | Facts made under older settings are used | Rules 29 and 32 of Google's guide: learn from what the engine saw. Throwing them away after each change of settings would leave too few frauds |
 | TR17 | `payment_checks` is one table, not one for each month | A table for each month needs somebody to add the next one. PostgreSQL can take the whole table in later as one part of a divided table |
 | TR18 | No MLflow or other model registry | Its version names, notes and approval are the columns of `training_runs`. It would be one more service with a database of its own in each bank |
-| TR19 | The general parts are folders in this repository, not a library of their own | Nobody else uses them yet. Moving them out is easy later, because they use nothing of fraud |
+| TR19 | The foundation is a set of folders in this repository, not a library of its own | Nobody else uses it yet. Moving it out is easy later, because it uses nothing of fraud |
+| TR20 | Only the fraud use and a place on the trainer's own machine are built. No GPU use | Nobody needs one yet. The two made-up uses show that it fits |
+| TR21 | The foundation is not Kubeflow or SageMaker | Kubeflow needs Kubernetes in each bank, and SageMaker runs at Amazon. Either can be a place later |
+| TR22 | What a run learned from is one `jsonb` column, not a list of frauds and a list of honest payments | Another use has other examples. It is one column fewer, and about twice the size |
 
 ## Requirements
 
@@ -341,8 +363,10 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R27 | If somebody asks to go back to a model that was never live, then the Staff API shall refuse. | 24 |
 | R28 | While `goes_live` is `person`, the engine shall put a model live only when a person asks for it. | 24 |
 | R29 | While a bank has set no training setting, the engine and the trainer shall use the starting values. | 21 |
-| R30 | If a general training part uses a fraud part, then the build shall fail. | 20 |
-| R31 | When another use gives its own examples and decisions, the general training parts shall run it without a change. | 21, 22, 24 |
+| R30 | If the foundation uses anything about fraud, then the build shall fail. | 21 |
+| R31 | When another use plugs in its own examples, training program, place, comparison and model, the foundation shall run it without a change. | 21, 22, 24 |
+| R32 | When the trainer is told to stop, it shall give its run back without counting the attempt. | 21 |
+| R33 | When a trainer takes over a run whose training goes on in another place, it shall follow that training and not start a second one. | 21 |
 
 ## Industry practice
 
@@ -353,6 +377,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 - **Late reports.** [A study of 75 million card payments](https://boracchi.faculty.polimi.it/docs/2017_FraudsTNNLS.pdf) treats payments nobody disputed as genuine after a waiting time, uses random forests, and trains each day.
 - **Side by side, and records.** [Uber](https://www.uber.com/blog/michelangelo-machine-learning-platform/) compares models with "side-by-side A/B testing", and keeps with each model a "reference to training and test data sets". Google's guide keeps the versions of the code that ran. Uber's test may let both models decide. Here only the current one does.
 - **Only the current model answers.** With [Amazon SageMaker's shadow tests](https://docs.aws.amazon.com/sagemaker/latest/dg/shadow-tests.html), "only the responses of the production variant are returned". [The default is 7 days, and the most is 30](https://docs.aws.amazon.com/sagemaker/latest/dg/shadow-tests-create.html), as here.
+- **One process, many kinds of training.** With [Amazon SageMaker](https://docs.aws.amazon.com/sagemaker/latest/dg/your-algorithms-training-algo-output.md), any training program reads from one folder and writes "all final model artifacts" to another. Its [exit code](https://docs.aws.amazon.com/sagemaker/latest/dg/your-algorithms-training-signal-success-failure.md) says whether it worked, and a file says why not. With [TFX](https://www.tensorflow.org/tfx/guide/evaluator), the user chooses the measures by which a new model is better. [Kubeflow Trainer](https://www.kubeflow.org/docs/components/trainer/overview/) runs many kinds of training, also of language models, over many machines.
 - **By a person or by itself: both exist.** [Databricks](https://docs.databricks.com/aws/en/mlflow/deployment-job) can put a better model in use by itself, or wait until "an approver can approve the model version in the UI by clicking Approve". [Thoughtworks](https://www.thoughtworks.com/en-us/insights/blog/using-cd-machine-learning-models-tackle-fraud) describes a card fraud system where new models run in shadow, and a "final governance evaluation" comes before one takes over.
 
 Two departures. The study trains each day, and this design about every 3, as the user asked. The study also found better alerts with one model for the investigators' answers and another for late reports. This design has one model, because staff answers are few at first. Try two when there are enough.
@@ -364,6 +389,7 @@ Read on 2026-12-25.
 | Topic | Fact | Source |
 |---|---|---|
 | Training from the beginning | `RandomForestClassifier` is not among the models that learn step by step | [scikit-learn](https://scikit-learn.org/stable/computing/scaling_strategies.html) |
+| Splitting a forest | Its trees can be trained at the same time | [scikit-learn](https://scikit-learn.org/stable/modules/ensemble.html) |
 | Taking a run | With `SKIP LOCKED`, rows that another program has locked are skipped | [SELECT](https://www.postgresql.org/docs/17/sql-select.html) |
 | Reading from a copy | A read that holds up the copy for too long is cancelled | [Hot standby](https://www.postgresql.org/docs/17/hot-standby.html) |
 | Size of the facts | `real` takes 4 bytes. The declared size of an array is not enforced, so the engine checks the count | [Numbers](https://www.postgresql.org/docs/17/datatype-numeric.html), [arrays](https://www.postgresql.org/docs/17/arrays.html) |

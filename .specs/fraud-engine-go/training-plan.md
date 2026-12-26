@@ -1,6 +1,6 @@
 # Plan: the training module
 
-What to build for [training.md](training.md), one pull request at a time. Requirements R1 to R31 are [there](training.md#requirements), and the reasons are in [decisions.md](decisions.md) and [training.md](training.md#decided-by-claude-open-to-veto). Nothing starts without the user's go-ahead, one task at a time.
+What to build for [training.md](training.md), one pull request at a time. Requirements R1 to R33 are [there](training.md#requirements), and the reasons are in [decisions.md](decisions.md) and [training.md](training.md#decided-by-claude-open-to-veto). Nothing starts without the user's go-ahead, one task at a time.
 
 ## Order
 
@@ -20,14 +20,17 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 | 19b Pick the examples | Nothing | 4 | 18a, 18b, 19a |
 | 20 The comparison | Nothing | 4 | 19b |
 | 21a The training settings | Staff can see and change them. Nothing reads them yet | 3 | 13 |
-| 21b The trainer program | Nothing. The bank starts it when 24 is live | 4 | 20, 21a |
-| 22 Side by side | Nothing, for the same reason | 3 | 21b |
+| 21b The foundation | Nothing | 4 | 17, 21a |
+| 21c The fraud trainer | Nothing. The bank starts it when 24 is live | 2 | 20, 21b |
+| 22 Side by side | Nothing, for the same reason | 3 | 21c |
 | 23 Change models while running | Nothing, until a model goes live | 4 | 9, 17 |
-| 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21b, 22, 23 |
+| 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21c, 22, 23 |
 
 The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.
 
-**General and fraud.** The [general part](training.md#using-it-for-something-else) is in the folders `internal/{model,service}/training` and `internal/logic/comparison`, and in the files `internal/repository/{training_runs,training_decisions}.go` and `internal/controller/training_runs.go`. Everything else here is about fraud or belongs to the engine. `internal/model/training` holds the example, the decision and two interfaces: what the fraud part fills in, and what the general part needs of the database. The commands put them together, so `service/training` uses neither the fraud part nor `repository`.
+**Foundation and fraud.** [The foundation](training.md#one-foundation-for-any-kind-of-model) is in the folders `internal/{model,service,repository,controller}/training`. Everything else here is about fraud or belongs to the engine, except `internal/logic/comparison`, which counts "yes" and "no" answers and knows nothing of fraud.
+
+`service/training` has four interfaces: `Use` (examples, comparison, a day side by side, whether a model can be loaded), `Place` (start, state, stop), `Runs` (the database) and `Settings`. The commands put them together. A new linter rule lets the four folders use only each other, as [the folders](plan.md#the-folders) allow, and the shared error format of the Staff API. `repository/training` may also use PostgreSQL.
 
 ## Pull request 17: the tables and the rights
 
@@ -47,7 +50,7 @@ GRANT SELECT (review_id, account_id, verdict, decided_at)  ON reviews         TO
 GRANT SELECT (payment_id, account_id, status, decided_at)  ON paused_payments TO ${trainer_role};
 GRANT SELECT (account_id, customer_type)                   ON customers       TO ${trainer_role};
 GRANT INSERT (source, status, attempts, asked_at) ON training_runs TO ${trainer_role};
-GRANT UPDATE (status, attempts, alive_at, finished_at, learned_until, yes_examples, no_examples, code_version,
+GRANT UPDATE (status, attempts, alive_at, finished_at, learned_until, learned_from, code_version,
               numbers, problem, model) ON training_runs TO ${trainer_role};
 
 ALTER TABLE training_runs ENABLE ROW LEVEL SECURITY;
@@ -97,7 +100,9 @@ Tests: the saved facts equal those of `cmd/trainingfacts` on a practice bank. Th
 
 Files: `fraudengine/train.py`, `fraudengine/given.py`, `tests/test_given.py`.
 
-- `--examples FILE` takes the place of `--data`. The first line has the names of the facts and the settings in use. Each other line has the facts of one payment and whether it was fraud.
+This is the fraud use's training program, so it may know about fraud.
+
+- `--examples FOLDER` takes the place of `--data`, and `--out FOLDER` gets the model, or the file `failure` with the reason. In the file of examples, the first line has the names of the facts and the settings in use. Each other line has the facts of one payment and whether it was fraud.
 - It uses `learn` as it is, so the practice banks train as before.
 - `requirements.txt` also fixes the version of numpy, and a new file `.python-version` that of Python.
 
@@ -105,7 +110,7 @@ Tests: a practice bank given as examples makes the same `model.json` as `--data`
 
 ## Pull request 19b: pick the examples
 
-Files: `internal/model/training/{example,use}.go`, `internal/logic/examples/{answers,days}.go`, `internal/repository/{answers,checks_of_a_day}.go`, `internal/service/fraud_examples.go`, their tests.
+Files: `internal/logic/examples/{answers,days}.go`, `internal/repository/{answers,checks_of_a_day}.go`, `internal/service/fraud_examples.go`, their tests.
 
 `logic/examples` says what a payment counts as, by the [table](training.md#what-it-learns-from), and which days are for training and for the test. All reads go to the copy of the database:
 
@@ -127,25 +132,26 @@ Tests, on a practice bank: the examples are exactly those the table names (R4). 
 
 ## Pull request 20: the comparison
 
-Files: `internal/logic/comparison/{counts,better,groups}.go`, `internal/service/training/comparison.go`, `internal/service/fraud_decision.go`, `.golangci.yml`, their tests.
+Files: `internal/logic/comparison/{counts,better,groups}.go`, `internal/service/fraud_comparison.go`, their tests.
 
-`service/training` asks the fraud part what each decision would be with either model. The fraud part gives the facts to the model, then calls `WithModel` with the saved rules' decision and `in_review`. The current model is the live run's, or the one in `FRAUD_MODEL_FILE`. With neither, the rules' decision stands in for the current model's (R13). It counts right and wrong for fraud and for honest payments, for all and for each group. No new statement: the facts and the customer types come from 19b.
+This is what "better" means for fraud. It gives the facts of each test payment to both models, then calls `WithModel` with the saved rules' decision and `in_review`. The current model is the live run's, or the one in `FRAUD_MODEL_FILE`. With neither, the rules' decision stands in for the current model's (R13). It counts right and wrong for fraud and for honest payments, for all and for each group. No new statement: the facts and the customer types come from 19b.
 
-Tests: a model against itself is `NOT_BETTER`. So is one trained on wrong answers (R7). It works against a live run, against the file and against the rules alone (R13). A model made worse for students only is marked for students (R19). `WithModel` is the engine's own, and nothing is written while comparing. The new linter rule lets the general folders use only `internal/model/training`, `internal/logic/comparison` and the standard library, and a planted use of a fraud part fails the build (R30).
+Tests: a model against itself is `NOT_BETTER`. So is one trained on wrong answers (R7). It works against a live run, against the file and against the rules alone (R13). A model made worse for students only is marked for students (R19). `WithModel` is the engine's own, and nothing is written while comparing.
 
 ## Pull request 21a: the training settings
 
-Files: `internal/logic/choices/{training.toml,load.go,change.go,model.go,checks.go}`, `internal/model/settings/settings.go`, `fraudengine/{training.toml,settings.py}`, `tests/test_settings.py`, the recorded banks.
+Files: `internal/model/training/settings.go`, `internal/logic/choices/{training.toml,load.go,change.go,model.go,checks.go}`, `internal/model/settings/settings.go`, `fraudengine/{training.toml,settings.py}`, `tests/test_settings.py`, the recorded banks.
 
+- The three settings of the foundation keep their type in `internal/model/training`, and the engine's settings include it. The others are about fraud.
 - The new section is `training`, with the settings and [their limits](training.md#settings-staff-can-change). It has a file of its own, because `defaults.toml` is over 200 lines. The limits always leave at least 3 months to learn from.
 - The bank may change it. The model does not read it, so a change does not say "train again".
 - A new setting changes the version of the settings, so the 14 banks are recorded again. No decision may differ.
 
 Tests: a value outside its limits is refused, and so is any `goes_live` but the two (R18). A bank that has set nothing gets the starting values (R29). A changed training setting changes no fact and no decision.
 
-## Pull request 21b: the trainer program
+## Pull request 21b: the foundation
 
-Files: `cmd/trainer/{main,metrics}.go`, `internal/service/training/{runs,steps}.go`, `internal/repository/training_runs.go`, `internal/logic/comparison/skip.go`, their tests, `README.md`.
+Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,runs,steps,metrics}.go`, `internal/repository/training/runs.go`, `internal/service/training/this_machine.go` (the first place), `.golangci.yml`, their tests.
 
 | Step | Statement on the main database |
 |---|---|
@@ -153,15 +159,35 @@ Files: `cmd/trainer/{main,metrics}.go`, `internal/service/training/{runs,steps}.
 | Add a scheduled run | `INSERT ... ON CONFLICT DO NOTHING`, on `one_active_run` |
 | Take a waiting run, or one silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with one more attempt, or to `FAILED` after the third, in one transaction. The first attempt also saves the settings in use in `numbers`. Later attempts and side by side read them from there |
 | Sign of life, each minute | `UPDATE alive_at`, where the attempt number is still its own |
+| The job's name, once the training has started | `UPDATE numbers`, where the attempt number is still its own |
+| The training fails | `UPDATE` to `WAITING` with the reason, or to `FAILED` on the third attempt, where the attempt number is still its own |
+| Told to stop | `UPDATE` to `WAITING` with one attempt fewer, where the attempt number is still its own |
 | Finish | In one transaction: `SELECT` its own run `FOR UPDATE`, where the attempt number is still its own. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
-It reads its settings from environment variables: both database addresses, `FRAUD_MODEL_FILE` as the engine has it, the folder for temporary files and the command for Python. It has no address of its own that others can call.
+The training program gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason.
 
-Tests: it is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run. A run starts when the days between runs have passed, and never with 0 (R24). Too few new frauds gives `SKIPPED` (R5), also before the first model (R25). No reports for 30 days, or a missing fact, gives `FAILED` (R26), also when there are too few new frauds. Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17). The general part also trains on made-up loans, with no fraud part in the program (R31). A wrong password and a wrong certificate are each counted. Each of the trainer's six [signals](training.md#signals) has the right value after a run that failed, was skipped and is ready. The temporary files are gone after success and after failure. The run holds its examples and code version (R12).
+Tests, with two made-up uses and no fraud part in the program (R31): loans, trained on this machine, and a large model that trains in a made-up other place, is judged by a score and is saved as an address.
+
+- It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run.
+- Told to stop, it gives its run back, and three such stops do not fail the run (R32). The next trainer follows a training in the other place and starts no second one (R33).
+- A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
+- A training that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders are gone after success and after failure.
+- A planted use of a fraud part, in each of the four folders, fails the build (R30).
+- A wrong password and a wrong certificate are each counted. Five of the trainer's [signals](training.md#signals) have the right value after a run that failed, was skipped and is ready.
+
+## Pull request 21c: the fraud trainer
+
+Files: `cmd/trainer/main.go`, `internal/service/{fraud_use,enough_fraud}.go`, their tests, `README.md`.
+
+It plugs the fraud part into the foundation, with `train.py` as the training program. It has no new statement.
+
+It reads its settings from environment variables: both database addresses, `FRAUD_MODEL_FILE` as the engine has it, the folder for temporary files and the command for Python. It has no address of its own that others can call. It is packaged as task 10 packages the engine, with Python and the fixed libraries added.
+
+Tests: too few new frauds gives `SKIPPED` (R5), also before the first model (R25). No reports for 30 days, or a missing fact, gives `FAILED` (R26), also when there are too few new frauds. The run holds its examples and code version (R12). The signal for missed frauds and stopped honest payments has the right value. A practice bank gets its first model from the database, from beginning to end.
 
 ## Pull request 22: side by side
 
-Files: `internal/service/training/side_by_side.go`, `internal/logic/comparison/days.go`, `internal/repository/{checks_of_a_day,training_runs}.go`, `internal/service/fraud_examples.go`, their tests.
+Files: `internal/service/training/side_by_side.go`, `internal/repository/training/runs.go`, and for fraud `internal/logic/comparison/days.go`, `internal/repository/checks_of_a_day.go`, `internal/service/fraud_day.go`, their tests.
 
 The first day is the first whole day after the run became `SIDE_BY_SIDE`. The run saves that date when it finishes training.
 
@@ -172,11 +198,11 @@ The first day is the first whole day after the run became `SIDE_BY_SIDE`. The ru
 | Save the day | One `UPDATE` that adds the day to `numbers`, where the run is still `SIDE_BY_SIDE` and this is the next day: the first day when none is saved, or else the day after the last saved one. Otherwise it changes no row, and the trainer reads the run again |
 | The last day is done | One `UPDATE` to `READY`, where the run is still `SIDE_BY_SIDE` and has all its days |
 
-Tests: the current model beside itself never disagrees. Stopped halfway through a day, it counts no payment twice and misses none (R11). Two trainers that save days at the same time, also the first day, lose none and add none twice. The made-up loans run side by side too (R31). A run refused in the meantime stays refused. The number of days is the one the run started with (R17). A refusal only the new model doubts gets the decision the engine would give. It also runs beside the rules alone (R13). A copy that is behind makes it wait, and one address for both does not. Decisions and their speed stay the same.
+Tests: the current model beside itself never disagrees. Stopped halfway through a day, it counts no payment twice and misses none (R11). Two trainers that save days at the same time, also the first day, lose none and add none twice. Both made-up uses run side by side too (R31). A run refused in the meantime stays refused. The number of days is the one the run started with (R17). A refusal only the new model doubts gets the decision the engine would give. It also runs beside the rules alone (R13). A copy that is behind makes it wait, and one address for both does not. Decisions and their speed stay the same.
 
 ## Pull request 23: change models while running
 
-Files: `internal/logic/learned/file.go` (also reads from memory), `internal/service/training/live_model.go` (watches for another live run), `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training_runs.go`, the metrics file of task 10, their tests.
+Files: `internal/logic/learned/file.go` (also reads from memory), `internal/service/training/live_model.go` (watches for another live run), `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
 
 - Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
 - A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once.
@@ -191,7 +217,7 @@ Tests: payments go on during the change, and each uses one model (R9). A broken 
 
 ## Pull request 24: the Staff API's five calls, and going live
 
-Files: `internal/controller/training_runs.go`, `internal/service/training/{going_live,requests}.go`, `internal/model/training/errors.go`, `internal/repository/training_decisions.go`, their tests, `.specs/fraud-engine-go/api-formats.md`.
+Files: `internal/controller/training/runs.go`, `internal/service/training/{going_live,requests}.go`, `internal/model/training/errors.go`, `internal/repository/training/decisions.go`, their tests, `.specs/fraud-engine-go/api-formats.md`.
 
 | Call | Statements, in one transaction each |
 |---|---|
@@ -205,7 +231,7 @@ Files: `internal/controller/training_runs.go`, `internal/service/training/{going
 
 Every transaction takes the active run first and the live run second, so two of them never wait for each other. When a call is not a repeat and the run is not in the expected state, nothing changes. The call reads the run once more, so that the same decision sent twice at once still gets `200`, and otherwise answers `409`.
 
-Tests: "train now" gets `409` with the address of the active run, in each of its four states (R3). With `person`, a ready model waits (R28). With `by_itself`, three engine copies put it live once (R8). Two people who use and refuse it at once get one result. A model that cannot be loaded does not go live (R22). Going back refuses the new model that is ready (R20). Going back to a run that was refused, not better or ready is refused (R27). Nobody can give the name `SETTING`. The groups are in the answer (R19). A repeated decision or going back gives `200`, also when both arrive at once, and the opposite decision gives `409`. A model for the made-up loans goes live and back (R31).
+Tests: "train now" gets `409` with the address of the active run, in each of its four states (R3). With `person`, a ready model waits (R28). With `by_itself`, three engine copies put it live once (R8). Two people who use and refuse it at once get one result. A model that cannot be loaded does not go live (R22). Going back refuses the new model that is ready (R20). Going back to a run that was refused, not better or ready is refused (R27). Nobody can give the name `SETTING`. The groups are in the answer (R19). A repeated decision or going back gives `200`, also when both arrive at once, and the opposite decision gives `409`. The model of each made-up use goes live and back (R31).
 
 ## What goes away
 
@@ -248,7 +274,8 @@ The ids are the rows of the security checklist.
 | Payments | They need nothing from the trainer. When it is down for a week, payments go on with the current model |
 | Speed | 99% of decisions in under 100 ms, not counting the graph (S1). 18b measures it before it goes live |
 | Size | At one million payments a day, `payment_checks` grows about 240 GB a year. A run reads about 1,000 payments for each day it learns from, and side by side reads each day once |
-| Stopping | Each step can be done again. A day or a run is saved once, as a whole |
+| Stopping | Each step can be done again. A day or a run is saved once, as a whole. A trainer that is told to stop gives its run back |
+| Deploying and scaling | [Each part on its own](training.md#each-part-on-its-own) |
 | Two copies | One takes the run. The attempt number keeps a late one from saving |
 | Going back | One call. Each copy of the engine changes within a minute |
 | Signals | In [training.md](training.md#signals). The alarms belong to the infrastructure |

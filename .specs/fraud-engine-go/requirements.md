@@ -6,7 +6,7 @@
 - **The trainer**: `fraudengine/train.py`.
 - **The facts command**: `engine-go/cmd/trainingfacts`, new.
 
-The requirements of the [training module](training.md#requirements), R1 to R31, are in its own file. There, "the trainer" is the new Go program that uses `train.py`.
+The requirements of the [training module](training.md#requirements), R1 to R33, are in its own file. There, "the trainer" is the new Go program that uses `train.py`.
 
 Terms are in [decisions.md](decisions.md#terms). The percentages are settings; the numbers here are their defaults.
 

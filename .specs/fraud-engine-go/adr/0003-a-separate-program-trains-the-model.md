@@ -15,7 +15,7 @@ The model learned from practice banks. A bank's own payments and reports teach i
 - The trainer tests the new model on later payments than it learned from, and then runs it side by side with the current one. Only the current model decides.
 - Each bank chooses how a better model goes live: a person presses a button, or it starts by itself. In both cases the engine does it. The trainer has no right to.
 - Runs need no approval. The schedule is a setting, and is approved as every setting is.
-- The parts that train know nothing about fraud. The fraud part plugs into them, so they can be used for something else.
+- The process of training is a foundation that knows nothing about fraud. Each use plugs in its examples, training program, place, comparison and model. Fraud is the first use.
 - Runs and models are rows in PostgreSQL. Each bank has its own installation.
 
 ## Consequences
