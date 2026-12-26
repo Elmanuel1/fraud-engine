@@ -50,6 +50,11 @@ func (m Maker) Make(k Known) map[string]float64 {
 	return made
 }
 
+// Example has every name, from a payment nobody knows anything about.
+func (m Maker) Example() map[string]float64 {
+	return m.Make(Known{Trail: m.NewTrail(model.Payment{}, model.Around{})})
+}
+
 func points(e model.Evidence) map[string]float64 {
 	made := map[string]float64{}
 	for name, hits := range map[string][]model.Hit{

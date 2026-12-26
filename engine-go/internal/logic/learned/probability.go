@@ -10,22 +10,32 @@ import (
 
 // Probability says how likely a payment is to be fraud, from 0 to 1.
 func Probability(m *model.Forest, facts map[string]float64) (float64, error) {
-	numbers, missing := make([]float32, len(m.Facts)), []string{} // scikit-learn learned from 32-bit numbers
-	for i, name := range m.Facts {
-		number, known := facts[name]
-		if !known {
-			missing = append(missing, name)
-		}
-		numbers[i] = float32(number)
+	if err := CanRead(m, facts); err != nil {
+		return 0, err
 	}
-	if len(missing) > 0 {
-		return 0, fmt.Errorf("the model needs facts it was not given: %s", strings.Join(missing, ", "))
+	numbers := make([]float32, len(m.Facts)) // scikit-learn learned from 32-bit numbers
+	for i, name := range m.Facts {
+		numbers[i] = float32(facts[name])
 	}
 	total := 0.0
 	for _, t := range m.Trees {
 		total += answer(t, numbers)
 	}
 	return total / float64(len(m.Trees)), nil
+}
+
+// CanRead refuses facts that lack one the model needs.
+func CanRead(m *model.Forest, facts map[string]float64) error {
+	var missing []string
+	for _, name := range m.Facts {
+		if _, known := facts[name]; !known {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the model needs facts it was not given: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 func answer(t model.Tree, numbers []float32) float64 {

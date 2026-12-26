@@ -130,7 +130,7 @@ Reads for one decision go together in a `pgx.Batch`. No statement has a subquery
 
 | Call | PostgreSQL | Graph |
 |---|---|---|
-| `FraudService.Check` | One batch: both customers, events, totals, signs and reviews, and the first payment ever. For each group of connected accounts: one batch for their latest payments, and one read for their reports. With the facts, three batches for the money trail, each followed by one for the signs of the accounts it found; the first also reads the payments behind the chain facts. If there is a new sign or a doubted payment: one transaction. | Connections of both accounts. With the facts, also how many accounts the owner of each has |
+| `FraudService.Check` | One batch: both customers, events, totals, signs and reviews, and the first payment ever. For each group of connected accounts: one batch for their latest payments, and one read for their reports. With the facts, three batches for the money trail, each followed by one for the signs of the accounts it found; the first also reads the payments behind the chain facts. If there is a new sign: one transaction. If the model doubts a refusal: the reviews that wait for the two accounts, and one row for each. | Connections of both accounts. With the facts, also how many accounts the owner of each has |
 | `PaymentService.Record` | Read whether the payment is saved, whether it passed money on, and whether a report has cut that connection. If it is new: read what the payer received in the last 72 hours, then one transaction that saves the payment, signs and review. | After the transaction, and only when money was passed on quickly: `MERGE` both accounts and `PASSED_TO`. A second call repeats it from what was saved. For a large enough transfer, it reads whether the receiver shares a phone and how many accounts the owner has |
 | `PaymentService.Reported` | Read the payment. One transaction for the sign and review. | Cut the victim's connection, as today. Safe to repeat |
 | `CustomerService.Listed` | One transaction for the sign and review | None |
@@ -173,12 +173,12 @@ Each task leaves every existing check passing. The first six change no decision 
 | 4, done | **Signs and reviews come from the database.** An answer needs a name and a reason. | M1, M3, M5, M6, M8, M9, M10 | `internal/logic/cases`, `internal/repository/reviews.go`, `internal/service/{reviews,warning_signs,reports}.go` | All cases match. Two servers add a sign at once |
 | 5, done | **The graph's own lists go, and ordinary payments leave the graph.** Reports and latest payments come from the database, and phones and owners from the graph. | M1, M2, M12, S1 | `internal/logic/suspicion`, `internal/repository/{graph,graph_nodes,latest,reports}.go`, `internal/service/connections.go`, `cmd/graphcheck`, `cmd/decisioncheck`. `PAID` also goes from Python's `graph.py`, `test_engine.py` and `README.md` | All 14 recorded banks match with a new engine for every step. Two servers work. Speed is measured |
 | 6, done | **Go makes the 70 facts**, three of them about chains. No decision uses them. | L5, S2 | `internal/logic/facts`, `internal/repository/around.go`, `internal/service/facts.go`, `internal/model/around.go`, `cmd/decisioncheck`. New settings in both `defaults.toml`. `chains.py`, `history.py`, `trails.py`, `replay.py`, `tests/record_bank.py` | Every fact matches Python as a 32-bit number on all 14 recorded banks, and no action, score, reason or case differs |
-| 7 | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | New `internal/logic/scoring/model.go`, `internal/logic/cases/doubted.go`. `judge.go`, `service/{fraud,settings_in_use}.go`, `logic/cases/case.go` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks |
+| 7, done | **The model takes part in decisions.** Warn, hold, ask for proof, and `Case.ToCheck`. | L3, L4, L6, L7, D1 to D8 | `internal/logic/scoring/{model,judge}.go`, `internal/logic/learned/{settings,probability}.go`, `internal/repository/doubted.go`, `internal/service/{fraud,services,settings_in_use,reviews}.go`, `cmd/decisioncheck`, `tests/record_bank.py` | Actions, scores, reasons, warnings and payments to check match Python on all 14 banks: 846,546 decisions and 2,097 cases, 0 different |
 | 8 | **Train from Go's facts.** Both READMEs are updated. | T1 to T3, S1 | New `cmd/trainingfacts`, `internal/bankfiles`. `train.py`, READMEs | The new model is compared with today's, and with one without the chain facts, on banks none has seen |
 
 The APIs that let other systems call the engine come after task 8, as tasks 9 to 16 in [services.md](services.md).
 
-The recorder is `tests/record_bank.py`. It records decisions, cases and facts. Task 7 adds the probability, the warning and the payments to check. New settings change the settings version, so the fixtures are recorded again whenever a setting is added.
+The recorder is `tests/record_bank.py`. It records decisions, warnings, cases and facts and, with a model, the probability and the payments to check. New settings change the settings version, so the fixtures are recorded again whenever a setting is added.
 
 Details that are easy to get wrong:
 
@@ -192,6 +192,8 @@ Details that are easy to get wrong:
 - "In the last 7 days" includes the exact start; the payment pattern's "last 3 days" does not.
 - `logic/cases` does not read the money received. `ReviewService` adds it to the case.
 - Python's replay turns every time into UTC, and refuses one that does not say how far it is from UTC. `time_zone` is used only for the hour of day.
+- Asking twice about a doubted refusal adds the payment to a waiting review once, and gives the same answer while the same reviews wait. Once a person has answered them, the payment is held instead.
+- A doubted refusal locks the waiting reviews of its two accounts until it is in them, so an answer cannot close one in between.
 - A payment the model holds must also be saved as held, so the model decides before `FraudService` holds the payment.
 - The chain length covers every kind of payment. `PASSED_TO` keeps its own rule: 80% or more of the money, within 3 hours.
 - The chain limits are inclusive: exactly 72 hours, 50% and 105% all count.
@@ -228,8 +230,7 @@ Details that are easy to get wrong:
 | Check | Result |
 |---|---|
 | Target | 99% of decisions in under 100 ms, not counting the graph's part |
-| Measured | On one Mac, over the 62,612 decisions of the largest recorded bank, one at a time. With the 70 facts, but without the learned model: 99% within 18.5 ms, half within 6.9 ms, the longest 137 ms. Not counting the graph's part: 99% within 16.7 ms, half within 5.4 ms. The rules alone: 99% within 7.8 ms, and 2.3 ms not counting the graph's part. A login: 99% within 0.9 ms |
-| Expected with the model | The time above, and the walk through the trees. Task 8 measures the whole decision again |
+| Measured | On one Mac, over the 62,612 decisions of the largest recorded bank, one at a time. With the learned model: 99% within 19.4 ms, half within 7.2 ms, the longest 241 ms. Not counting the graph's part: 99% within 17.3 ms, half within 5.6 ms, the longest 216 ms. With the 70 facts, but without the learned model: 99% within 18.5 ms, half within 6.9 ms, the longest 137 ms. Not counting the graph's part: 99% within 16.7 ms, half within 5.4 ms. The rules alone: 99% within 7.8 ms, and 2.3 ms not counting the graph's part. A login: 99% within 1.1 ms. Task 8 measures the whole decision again with the model trained from Go's facts |
 | Size | About 440 bytes a payment with its indexes. One million a day is 160 GB a year |
 | Busy accounts | At most 1,000 payments each way. The totals of an account with 200,000 payments took 23 ms at worst |
 | Database down | `FraudService.Check` returns an error and the payment does not go |
@@ -255,7 +256,7 @@ Details that are easy to get wrong:
 | Diagnose before patching | PASS. The cause is state held in maps, and the plan removes it instead of saving copies of it |
 | SQL and transactions | FIXED. Two locks replace one, because two payments by Ada at once could use old totals. One read used a subquery and is now one statement for each account in a batch |
 | Security | PASS. See the table above |
-| Reliability | PASS. The whole decision is far under the target without the model, and is measured with it in task 8 |
+| Reliability | PASS. The whole decision with the model is far under the target |
 | Industry practice | PASS, with one departure explained |
 | Dependency documents | PASS. Every row has a source or a test. The Nigerian Act was read only in summaries, and nothing in this step deletes a record |
 | Reuse | PASS. Each table was compared with an existing one or a simpler option in `decisions.md` |

@@ -1,11 +1,11 @@
 """Records a bank, what the Python engine decides about every payment that leaves it, and the facts its model reads.
 
-The Go engine then repeats it. Every time is in UTC, and the facts are rounded to 32 bits as the model rounds them.
+With a model, also how likely it finds fraud. The Go engine then repeats it. Every time is in UTC, and the facts are rounded to 32 bits as the model rounds them.
 
     python tests/record_bank.py <bank folder> <file.jsonl>
     cd engine-go && build/decisioncheck <file.jsonl>
 
-Settings come from FRAUD_SETTINGS_FILE, for both.
+Settings come from FRAUD_SETTINGS_FILE and the model from FRAUD_MODEL_FILE, for both.
 """
 import json
 import sys
@@ -15,8 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from fraudengine.environment import settings_file
+from fraudengine.environment import model_file, settings_file
 from fraudengine.learning import LearningEngine
+from fraudengine.model import load_model
 from fraudengine.replay import replay
 from fraudengine.settings import load_settings
 
@@ -36,8 +37,8 @@ def rounded(facts):
 
 
 class Recorder:
-    def __init__(self, engine, file):
-        self.engine = engine
+    def __init__(self, engine, model, file):
+        self.engine, self.model = engine, model
         self.file = file
         self.decided = self.names = None
 
@@ -79,7 +80,9 @@ class Recorder:
             self.write(do="names", names=self.names)
         self.decided = as_line(payment) | {"want": {
             "Action": decision.action, "Score": decision.score, "Reasons": decision.reasons,
-            "Fraud": decision.fraud_type, "Settings": decision.settings}, "facts": rounded(facts)}
+            "Fraud": decision.fraud_type, "Settings": decision.settings, "Warn": decision.warn}, "facts": rounded(facts)}
+        if self.model:
+            self.decided["probability"] = self.model.probability(facts)
         return decision
 
     def on_paid(self, payment):
@@ -95,12 +98,14 @@ class Recorder:
             signs = [{"Kind": kind, "Reason": reason} for kind, reason in case.signs.items()]
             self.write(do="case", account=account, case={
                 "Opened": seconds(case.opened_at), "Watched": seconds(case.watched_from) or 0,
-                "Review": seconds(case.review_at) or 0, "Received": case.received, "Signs": signs})
+                "Review": seconds(case.review_at) or 0, "Received": case.received, "Signs": signs,
+                **({"ToCheck": case.to_check} if case.to_check else {})})
 
 
 def record(bank, path):
+    model = load_model(model_file()) if model_file() else None
     with open(path, "w") as file:
-        recorder = Recorder(LearningEngine(settings=load_settings(settings_file())), file)
+        recorder = Recorder(LearningEngine(model, load_settings(settings_file())), model, file)
         for _ in replay(bank, recorder):
             pass
         recorder.write_cases()

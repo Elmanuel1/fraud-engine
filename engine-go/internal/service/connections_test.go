@@ -29,7 +29,7 @@ func newWorld(t *testing.T) *world {
 
 // restart gives the same databases to a server that has seen nothing.
 func (w *world) restart() {
-	w.Connections, w.services = service.NewConnections(defaults(w.T), w.known), service.New(defaults(w.T), w.known)
+	w.Connections, w.services = service.NewConnections(defaults(w.T), w.known), service.New(defaults(w.T), w.known, nil)
 }
 
 func (w *world) must(err error) {

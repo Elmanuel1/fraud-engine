@@ -33,7 +33,7 @@ func empty(t *testing.T, review settings.Review) *watching {
 }
 
 func serverWith(review settings.Review) *ReviewService {
-	s := New(settings.Settings{Review: review}, repository.New(DB.Engine, nil))
+	s := New(settings.Settings{Review: review}, repository.New(DB.Engine, nil), nil)
 	return s.Reviews
 }
 

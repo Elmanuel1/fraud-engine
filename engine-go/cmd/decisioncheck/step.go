@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"fraudengine/internal/model"
@@ -32,6 +33,8 @@ type step struct {
 	Facts   []float32       `json:"facts"` // in the order of the names, which come first in the file
 	Names   []string        `json:"names"`
 
+	Probability *float64 `json:"probability"` // only when the bank was recorded with a model
+
 	Case *state `json:"case"`
 }
 
@@ -39,6 +42,13 @@ type step struct {
 type state struct {
 	Opened, Watched, Review, Received int64
 	Signs                             []model.Sign
+	ToCheck                           []string
+}
+
+// inOneOrder is needed because Python lists payments of the same second as they arrived, and Go by their id.
+func (s state) inOneOrder() state {
+	s.ToCheck = slices.Sorted(slices.Values(s.ToCheck))
+	return s
 }
 
 func moment(seconds int64) time.Time { return time.Unix(seconds, 0).UTC() }

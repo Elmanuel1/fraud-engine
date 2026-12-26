@@ -6,10 +6,12 @@ import (
 
 	"fraudengine/internal/logic/choices"
 	"fraudengine/internal/logic/facts"
+	"fraudengine/internal/logic/learned"
 	"fraudengine/internal/logic/passing"
 	"fraudengine/internal/logic/rules"
 	"fraudengine/internal/logic/scoring"
 	"fraudengine/internal/logic/suspicion"
+	"fraudengine/internal/model"
 	"fraudengine/internal/model/settings"
 )
 
@@ -39,8 +41,9 @@ func choose(s settings.Settings) choice {
 
 // inUse is what all services go by. They share one, so new settings reach every service at once.
 type inUse struct {
-	live   LiveSettings
-	liveID int64
+	live    LiveSettings
+	liveID  int64
+	learned *model.Forest // nil when the rules decide alone
 	choice
 }
 
@@ -59,8 +62,29 @@ func (now *inUse) follow(ctx context.Context) {
 		slog.WarnContext(ctx, "cannot read the live settings, still using the earlier ones", "settings", now.fingerprint, "error", err)
 		return
 	}
-	now.choice, now.liveID = choose(latest), id
+	now.liveID = id // also when they are refused below, so the error is logged once
+	if err := now.use(ctx, latest); err != nil {
+		slog.ErrorContext(ctx, "the approved settings do not fit the model, still using the earlier ones", "settings", now.fingerprint, "error", err)
+		return
+	}
 	slog.InfoContext(ctx, "using other settings", "settings", now.fingerprint)
+}
+
+// use refuses settings that take away a fact the model reads.
+func (now *inUse) use(ctx context.Context, s settings.Settings) error {
+	next := choose(s)
+	if now.learned == nil {
+		now.choice = next
+		return nil
+	}
+	if err := learned.CanRead(now.learned, next.facts.Example()); err != nil {
+		return err
+	}
+	if changed := learned.Changed(now.learned, s); len(changed) > 0 {
+		slog.WarnContext(ctx, "train the model again: it learned with other settings", "settings", next.fingerprint, "changed", changed)
+	}
+	now.choice = next
+	return nil
 }
 
 type neverChanges struct{}

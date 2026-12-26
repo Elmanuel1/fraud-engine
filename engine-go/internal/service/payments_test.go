@@ -29,7 +29,7 @@ func TestARestartedEngineKnowsTheBanksRecords(t *testing.T) {
 	w.must(w.Customers.Happened(ctx, "Ada", model.SIMSwapped{At: noon}))
 	w.must(w.Customers.Happened(ctx, "Ada", model.PasswordReset{At: noon}))
 	paid := w.pay(w.transfer("Chidi", "Bola", 0))
-	restarted := &town{T: t, Services: service.New(defaults(t), known(inMemory(t))), payments: w.payments}
+	restarted := &town{T: t, Services: service.New(defaults(t), known(inMemory(t)), nil), payments: w.payments}
 	got := restarted.decide(restarted.transfer("Ada", "Bola", 1))
 	if !slices.Contains(got.Reasons, "SIM was swapped in the last three days") || !slices.Contains(got.Reasons, "password was reset in the last day") {
 		t.Errorf("got %+v", got)
@@ -45,7 +45,7 @@ func TestWithoutTheDatabaseNoPaymentIsDecided(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := service.New(defaults(t), repository.New(down, inMemory(t)))
+	e := service.New(defaults(t), repository.New(down, inMemory(t)), nil)
 	p := model.Payment{Txn: "1", At: noon, Source: "Ada", Dest: "Bola", Amount: 1, Kind: model.Transfer}
 	if got, err := e.Fraud.Check(ctx, p); err == nil || got.Action != "" {
 		t.Errorf("got %+v, %v", got, err)
@@ -75,7 +75,7 @@ func TestAPaymentAndItsSignsAreSavedInOneTransaction(t *testing.T) {
 	single, err := db.OneConnection(ctx)
 	w.must(err)
 	defer single.Close()
-	e := service.New(defaults(t), repository.New(single, inMemory(t)))
+	e := service.New(defaults(t), repository.New(single, inMemory(t)), nil)
 	soon, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	w.must(e.Payments.Record(soon, w.transfer("Ada", "Bola", 2*365*24)))
@@ -185,7 +185,7 @@ func TestStaffAnswerReviewsAcrossARestart(t *testing.T) {
 		w.must(w.Customers.Listed(ctx, name, noon.Add(time.Hour)))
 	}
 	w.pay(w.transfer("Ada", "Chidi", 2))
-	restarted := &town{T: t, Services: service.New(defaults(t), known(inMemory(t)))}
+	restarted := &town{T: t, Services: service.New(defaults(t), known(inMemory(t)), nil)}
 	waiting, err := restarted.Reviews.ToReview(ctx)
 	w.must(err)
 	if len(waiting) != 2 || waiting[0].Account != "Chidi" || waiting[0].Received != 2*20_000_00 {
@@ -202,7 +202,7 @@ func TestStaffAnswerReviewsAcrossARestart(t *testing.T) {
 // A sender's sign must count at the next payment, also on a server that never saw it.
 func TestAnotherServerSeesTheWarningSign(t *testing.T) {
 	w := newTown(t, inMemory(t))
-	other := &town{T: t, Services: service.New(defaults(t), known(inMemory(t))), payments: 100}
+	other := &town{T: t, Services: service.New(defaults(t), known(inMemory(t)), nil), payments: 100}
 	w.must(w.Customers.Listed(ctx, "Bola", noon))
 	if _, err := db.Engine.Exec(ctx, `INSERT INTO warning_signs (account_id, kind, standing, reason, seen_in, seen_at)
 		VALUES ('Bola', 'RISKY_PAYER', 'SIGN', 'test', '1', $1)`, noon); err != nil {

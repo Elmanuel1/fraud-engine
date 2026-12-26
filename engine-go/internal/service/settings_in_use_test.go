@@ -33,7 +33,7 @@ func openTown(t *testing.T) (*town, *service.SettingsService, *service.HeldPayme
 
 func reportedBola(t *testing.T, live service.LiveSettings, queue service.Holding) *town {
 	t.Helper()
-	e, err := service.Open(ctx, nothingYet(t, inMemory(t)), live, queue)
+	e, err := service.Open(ctx, nothingYet(t, inMemory(t)), live, queue, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func defaults(t *testing.T) settings.Settings {
 }
 
 func TestAnEngineDoesNotOpenWithoutItsSettings(t *testing.T) {
-	if _, err := service.Open(ctx, nothingYet(t, inMemory(t)), &liveSettings{down: true}, brokenQueue{}); !errors.Is(err, errDown) {
+	if _, err := service.Open(ctx, nothingYet(t, inMemory(t)), &liveSettings{down: true}, brokenQueue{}, nil); !errors.Is(err, errDown) {
 		t.Errorf("got %v", err)
 	}
 }

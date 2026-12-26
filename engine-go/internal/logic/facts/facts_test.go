@@ -1,7 +1,9 @@
 package facts
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -141,6 +143,14 @@ func TestMoneyGoneSoonLeftWithinThreeHours(t *testing.T) {
 		if got["receiver money gone in 3 hours"] != c.gone || got["receiver payments out of similar size"] != c.similar {
 			t.Errorf("%s: got %v and %v", name, got["receiver money gone in 3 hours"], got["receiver payments out of similar size"])
 		}
+	}
+}
+
+func TestTheExampleHasEveryName(t *testing.T) {
+	m := maker(t, nil)
+	made := Known{Payment: model.Payment{At: noon, Source: "Ada", Dest: "Bola"}}.made(m)
+	if got, want := slices.Sorted(maps.Keys(m.Example())), slices.Sorted(maps.Keys(made)); len(want) != 70 || !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

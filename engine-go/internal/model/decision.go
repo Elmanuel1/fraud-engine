@@ -16,6 +16,7 @@ type Decision struct {
 	Reasons  []string // most points first
 	Fraud    Fraud    // empty when the payment is allowed
 	Settings string   // the version of the settings that decided
+	Warn     bool     // the payment goes on, and the customer is warned first
 }
 
 // Fraud is a kind of fraud.
@@ -25,6 +26,7 @@ const (
 	TakeoverFraud Fraud = "TAKEOVER" // a thief uses the customer's account
 	MuleFraud     Fraud = "MULE"     // the sender passes on stolen money
 	ScamFraud     Fraud = "SCAM"     // the customer is tricked into paying
+	UnusualFraud  Fraud = "UNUSUAL"  // only the learned model saw it
 )
 
 // Evidence is everything the rules say about one payment, by what it is about.
