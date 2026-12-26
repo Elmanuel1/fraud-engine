@@ -106,6 +106,7 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C24 | After each write to the graph, the engine asks again whether this payment was reported. Reports of other payments do not count. | A report could come in between, and the write would tie the victim to the fraudster again. |
 | C25 | The proof plays several copies of a recorded bank through one engine at the same time. | The right answers are known, and the copies save and check payments at once, as a bank does. |
 | C26 | For U33, a draft that changes what the model reads, how sure it must be or which score stops a payment is tested in a [trial on past payments](services.md#the-trial-on-past-payments). Settings about training are tested by the training run that uses them. | Both runs are planned already, so nothing new is built. A trial shows what the draft does with the model in use, and that is what would go live. |
+| C27 | Three cases need no trial, or a smaller one. Going back to an earlier version, by one person. Going back to our defaults, approved by a second person. And a new bank's trial covers only the payments it has, even none. | A bad change must be undone at once. The earlier version was in use before, and we replay the recorded banks with our defaults before a release, though not with a model the bank trained later. A new bank must be able to set itself up on the first day. |
 
 ## Industry practice
 

@@ -428,7 +428,7 @@ These follow [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) for HTTP, [RFC 9
 | `403` | The call belongs to another API | |
 | `404` | There is no such address or thing | |
 | `405` | The address exists, but not with this method | `Allow` |
-| `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial with the model in use | |
+| `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial with the model in use. Going back to our defaults needs none | |
 | `413` | The batch is larger than the setting allows | |
 | `415` | The body is not `application/json` | |
 | `503` | The engine cannot decide now | `Retry-After` |

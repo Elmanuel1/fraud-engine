@@ -41,15 +41,15 @@ Planned in [many-payments-plan.md](many-payments-plan.md).
 
 ## Putting settings in use
 
-The reasons are U33 and C26 in [decisions.md](decisions.md). The settings meant here are listed in [services.md](services.md#the-trial-on-past-payments).
+The reasons are U33, C26 and C27 in [decisions.md](decisions.md). The settings meant here are listed in [services.md](services.md#the-trial-on-past-payments).
 
 | ID | Requirement | Task |
 |---|---|---|
-| V1 | If a draft changes a setting that affects the model or its results, and has no finished trial with the model in use, then the engine shall refuse to approve it. | 16 |
-| V2 | While task 16 is not built and the bank has checked a payment, the engine shall refuse to approve a draft that changes a setting that affects the model or its results. | 13 |
+| V1 | If a draft, other than one that goes back to our defaults, changes a setting that affects the model or its results, and has no finished trial with the model in use, then the engine shall refuse to approve it. | 16 |
+| V2 | While task 16 is not built and the bank has checked a payment, the engine shall refuse to approve a draft, other than one that goes back to our defaults, that changes a setting that affects the model or its results. | 13 |
 | V3 | When a person goes back to an earlier version of the settings, the engine shall use it without a trial. | 13 |
 | V4 | When a second person approves going back to our defaults, the engine shall use them without a trial. | 13 |
-| V5 | When the bank has fewer past payments than a trial must cover, the trial shall run over all there are, also when there are none. | 16 |
+| V5 | When the bank has fewer past payments than a trial must cover, the engine shall run the trial over all there are, also when there are none. | 16 |
 
 ## The model
 

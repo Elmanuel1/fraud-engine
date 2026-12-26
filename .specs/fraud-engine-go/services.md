@@ -68,7 +68,7 @@ Before the second person approves new settings, they can see what those settings
 3. It runs the same engine code with a memory of its own, over everything saved that can change a decision, in the order it came: customers, payments, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. It changes nothing live and never runs on the copies that answer payments.
 4. The memory at the start of the period is built the same way, from what was saved before it. Those earlier payments are recorded but not counted in the result.
 5. It uses the model in use, because that is what the new settings would work with.
-6. A draft that affects the model or its results cannot be approved without a finished trial (U33). The engine refuses it, so no app can skip this. The second person still reads the result and decides.
+6. A draft that affects the model or its results cannot be approved without a finished trial (U33). The one exception is a draft that goes back to our defaults. The engine refuses it, so no app can skip this. The second person still reads the result and decides.
 
 The bank can change six sections today, and `training` is the seventh.
 
@@ -80,7 +80,7 @@ The bank can change six sections today, and `training` is the seventh.
 
 - If another model goes live after the trial, the draft needs a new trial. The result names the model it used.
 - A new bank has few past payments. Its trial covers all there are. With none, it ends at once with 0 payments, so the bank can set its customer types on the first day.
-- **When it is urgent**, one person goes back to an earlier version at once. It was in use before, so it needs no trial. After a bank's first change there is no earlier version, only our defaults. Going back to those needs no trial either, because each release tests them on the recorded banks. A second person approves it, as today. Any other change has to wait for its trial.
+- **When it is urgent**, one person goes back to an earlier version at once. It was in use before, so it needs no trial. After a bank's first change there is no earlier version, only our defaults. Going back to those needs no trial either, because we replay the recorded banks with them before a release. That replay does not use a model the bank trained later. A second person approves it, as today. Any other change has to wait for its trial.
 - A bank without a model follows the same table, because the facts it saves are what its first model learns from.
 
 ## Tasks
@@ -94,7 +94,7 @@ The bank can change six sections today, and `training` is the seventh.
 | 13 | **Staff API** | It cannot ask for a decision. An answer covers only the signs the person saw. Until task 16 is live, a draft that needs a trial is refused once the bank has checked a payment |
 | 14 | **Challenges and the Customer API**, from [the decisions](decisions.md#challenges) | It cannot release a payment. Each kind of fraud gets its own challenge |
 | 15 | **The safety limit** | A setting that would stop everything lets ordinary payments go, still stops those with strong evidence, and raises the alarm |
-| 16 | **The trial on past payments** | With the settings in use, the trial gives the same decisions as were saved. Live payments are not slower. A draft that affects the model or its results is refused without a trial, and after a change of model |
+| 16 | **The trial on past payments** | With the settings in use, the trial gives the same decisions as were saved. Live payments are not slower. A draft that affects the model or its results is refused without a trial, and after a change of model. One that goes back to our defaults is not |
 
 The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13.
 
