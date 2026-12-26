@@ -13,7 +13,7 @@ The Go engine holds customers, payments, signs and reviews in Go maps. A restart
 
 PostgreSQL holds what happened, in six tables. Rows are added once. The engine works out totals, counts and open cases from them when a payment arrives. The graph holds only shared phones, shared owners and money passed on quickly. Who paid whom, and how far money has moved, are in `payments`. Settings and the model stay in memory, because they rarely change.
 
-When money was passed on quickly, `PaymentService.Record` writes that connection to the graph first with `MERGE`. It then saves the payment, its signs and any review in one PostgreSQL transaction. If either fails, the bank calls again and nothing is counted twice.
+`PaymentService.Record` saves the payment, whether it passed money on, its signs and any review in one PostgreSQL transaction. When money was passed on quickly, it then writes that connection to the graph with `MERGE`. If either fails, the bank calls again and nothing is counted twice. The second call goes by the saved answer, so the graph always matches PostgreSQL, whatever arrived in between.
 
 ## Consequences
 

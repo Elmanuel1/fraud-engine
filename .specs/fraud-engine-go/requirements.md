@@ -16,7 +16,7 @@ Terms are in [decisions.md](decisions.md#terms). The percentages are settings; t
 | M2 | When the engine restarts halfway through a bank's payments, the engine shall give the same decisions as one that did not restart. | 5 |
 | M3 | When a payment, a fraud report, an event, a phone, a watchlist entry or a customer is sent again with the same details, the engine shall change nothing. | 3, 4 |
 | M4 | If the database cannot be reached, then the engine shall return an error from `FraudService.Check`. | 3 |
-| M5 | If saving a payment fails after the graph was updated, then the engine shall complete the payment when `PaymentService.Record` is called again. | 3, 4 |
+| M5 | If writing to the graph fails after a payment was saved, then the engine shall complete the graph from the saved payment when `PaymentService.Record` is called again. | 3, 4 |
 | M6 | When two servers add a sign to one account at the same time, the engine shall count both signs. | 4 |
 | M7 | The engine's database user shall be unable to delete rows, change tables, or update any column other than those named in the plan. | 2 |
 | M8 | When a person answers a review, the engine shall save the answer, their name, their reason and the time. | 4 |
