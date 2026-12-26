@@ -55,7 +55,7 @@ The trainer has two database addresses. It reads payments from a copy, and takes
 ## One run
 
 1. Take the waiting run. A database rule allows one active run at a time, also with two trainers.
-2. Check the data, in this order. No model was trained yet and there are fewer than 1,000 frauds: skipped. No fraud at all was reported in the last 30 days, so reports have stopped arriving, or a fact is missing or is not a number: failed. Fewer than 20 new frauds: skipped.
+2. Save the settings the run starts with. Then check the data, in this order. No model was trained yet and there are fewer than 1,000 frauds: skipped. No fraud at all was reported in the last 30 days, so reports have stopped arriving, or a fact is missing or is not a number: failed. A scheduled run with fewer than 20 new frauds: skipped.
 3. Split by time. Payments made 30 to 44 days ago are the test. The model learns only from payments before them.
 4. Train with `train.py`, giving it the examples in the order of their ids.
 5. Compare. Go gives every fraud of the test days, and at most 700,000 honest payments, to both models and applies the same decision rules as the engine, starting from the saved rules' decision. The current model is the live run's, or else the one in `FRAUD_MODEL_FILE`, which the trainer is given too. With neither, the rules' decision itself takes its place.
@@ -78,7 +78,7 @@ An hour after each day ends, the trainer reads that day's saved decisions, gives
 
 For each day it saves, for both models: payments stopped, warned about and let go, and how often the two disagree. The page also lists up to 100 payments a day on which they disagree, so Chidi can look at some.
 
-A day is counted as a whole and saved once. After a restart, a day that was not saved is counted again from its beginning, so nothing is missed or counted twice. Few of these payments have an answer yet: fraud is reported late. Side by side shows whether the new model behaves sensibly on today's payments. The comparison in step 5 shows whether it is right. When no model is in use, the new one runs beside the rules alone.
+A day is counted as a whole and saved once. After a restart, a day that was not saved is counted again from its beginning, so nothing is missed or counted twice. With two trainers, only the first to save a day counts. Few of these payments have an answer yet: fraud is reported late. Side by side shows whether the new model behaves sensibly on today's payments. The comparison in step 5 shows whether it is right. When no model is in use, the new one runs beside the rules alone.
 
 **Refusals only the new model doubts.** The rules refuse a payment, the current model agrees, and the new one does not. The engine would then ask Ada for proof when a person is about to look at one of the accounts, and otherwise pause the payment. The engine saves with each refusal whether a person was about to look (`in_review`), so the new model is judged exactly as the engine would decide.
 
@@ -162,7 +162,7 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   fraud_checks  bigint[],                 -- payment_checks it learned from as fraud
   honest_checks bigint[],                 -- and as honest
   code_version  text,                     -- the commit of the trainer
-  numbers       jsonb,                    -- examples used and left out, the comparison, and each day side by side
+  numbers       jsonb,                    -- the run's settings, examples used and left out, the comparison, each day side by side
   problem       text,                     -- why it was skipped or failed
   model         text,                     -- the JSON file, about 6 MB. Empty on a LIVE row: what the bank started with
   decided_by    text,                     -- a person, or SETTING when it goes live by itself
@@ -211,7 +211,7 @@ Nobody can delete. Neither the facts nor the model holds a name, a BVN or an acc
 
 ## Settings staff can change
 
-The choices about training are a new section, `training`, in the settings the bank already has (U25). Staff change them in the staff app. One person writes the change and another approves it, as for every other setting. That is the approval of the schedule, and nothing is built for it.
+The choices about training are a new section, `training`, in the settings the bank already has (U25). Staff change them in the staff app. One person writes the change and another approves it, as for every other setting. That is the approval of the schedule, and nothing is built for it. As today, one person can go back to an earlier approved version of the settings. Its training settings, `goes_live` too, come back with it.
 
 **First-time setup.** When a bank sets up the engine, the staff app shows these choices, already filled in with the starting values (U30). Ngozi can keep them, change them, or skip the page and come back later. Training works in all three cases. The page uses the same calls as any later change, so the engine needs nothing extra for it.
 
@@ -232,7 +232,7 @@ For example, Ngozi asks for a run each week, and Chidi approves the new schedule
 { "changes": { "training": { "days_between_runs": 7 } }, "by": "Ngozi", "reason": "one new model a week is enough" }
 ```
 
-- A run keeps the numbers it started with. A change counts from the next run. `goes_live` counts at once.
+- A run keeps the settings it started with, also after a restart. A change counts from the next run. `goes_live` counts at once.
 - Side by side can be shortened to one day, but not switched off (U21).
 - These settings change no decision, so a change asks nobody to train again.
 - Both screens, first-time setup and settings, belong to the staff app, which is not in this repository. The engine gives them the values, the limits and the calls.
@@ -240,15 +240,15 @@ For example, Ngozi asks for a run each week, and Chidi approves the new schedule
 
 ## Signals
 
-| Metric | Somebody should look when |
-|---|---|
-| How late the next scheduled run is, not counting days when a model is side by side or ready | Over 1 day |
-| Runs by result | A run is `FAILED` |
-| Age of the model in use | Over 90 days |
-| Share of payments stopped each day, by model | Over twice or under half the average of the 7 days before |
-| Time a model has been `READY` | Over 3 days. No new run starts until then |
-| Fraud missed and honest payments stopped, for each run | Both get worse 3 runs in a row |
-| Engine copies by model | Two models for more than 10 minutes |
+| Metric | Somebody should look when | From | Task |
+|---|---|---|---|
+| How late the next scheduled run is, not counting days when a model is side by side or ready | Over 1 day | Trainer | 21 |
+| Runs by result | A run is `FAILED` | Trainer | 21 |
+| Age of the model in use | Over 90 days | Trainer | 21 |
+| Share of payments stopped each day, by model | Over twice or under half the average of the 7 days before | Engine | 23 |
+| Time a model has been `READY` | Over 3 days. No new run starts until then | Trainer | 21 |
+| Fraud missed and honest payments stopped, for each run | Both get worse 3 runs in a row | Trainer | 21 |
+| Engine copies by model | Two models for more than 10 minutes | Engine | 23 |
 
 ## Tasks
 
@@ -261,7 +261,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | 19 | **Pick the examples and train from the database** | On a practice bank, the examples are those the table above names. No payment from the test days is learned from. The same examples give the same model twice |
 | 20 | **The comparison** | The same model against itself gives `NOT_BETTER`. A model trained on wrong answers does too. It works with no model in use. A model made worse for students only is marked |
 | 21 | **The trainer runs by itself**: schedule, the settings staff change, skipping, starting again, metrics | It is stopped at each step and finishes after a restart. Two trainers do one run. A changed setting counts from the next run |
-| 22 | **Side by side** | The current model beside itself never disagrees. Decisions and their speed are unchanged. A restart counts no payment twice. A refusal only the new model doubts gets the decision the engine would give |
+| 22 | **Side by side** | The current model beside itself never disagrees. Decisions and their speed are unchanged. A restart or a second trainer counts no payment twice. A refusal only the new model doubts gets the decision the engine would give |
 | 23 | **The engine changes models while it runs** | Payments go on during the change. A broken model is refused. A restart keeps the live one. Going back to the start works with a file and with the rules alone |
 | 24 | **The Staff API's five calls, and going live by itself** | With `person`, nothing goes live until somebody presses the button. With `by_itself`, it does so once, with many engine copies. A repeated decision or going back changes nothing. A repeated "train now" gets `409` while a run is active. Going back refuses a model that is side by side |
 
@@ -303,7 +303,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R9 | When a model goes live, each copy of the engine shall use it within a minute, without delaying a payment. | 23 |
 | R10 | If the live model cannot be loaded, then the engine shall keep its current model and log an `ERROR`. | 23 |
 | R11 | When a new model is better, the trainer shall score each live payment with it for the days side by side that the settings give, without changing or delaying a decision. | 22 |
-| R12 | When a run trains a model, the trainer shall save which checks it learned from and the version of its code. | 19 |
+| R12 | When a run trains a model, the trainer shall save which checks it learned from and the version of its code. | 21 |
 | R13 | While no model is in use, the trainer shall compare a new model with the rules' decisions. | 20, 22 |
 | R14 | When a person goes back to what the bank started with, each copy of the engine shall use `FRAUD_MODEL_FILE`, or the rules alone, within a minute. | 23, 24 |
 | R15 | When a payment that went through is reported as fraud, the engine shall save its id and the time of the report, for every kind of payment. | 18 |
@@ -317,7 +317,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R23 | The database shall refuse a live model that does not say who decided. | 17 |
 | R24 | While the days between runs are more than 0, when that many days have passed since the last run, the trainer shall start a scheduled run. | 21 |
 | R25 | While no model was trained and there are fewer frauds than the first run needs, the trainer shall skip each run and save why. | 21 |
-| R26 | If a fact is missing or is not a number, or if no fraud was reported in the last 30 days after a model was trained, then the trainer shall save the run as `FAILED` and why. | 21 |
+| R26 | While there are enough frauds for a first run, or a model was trained, if a fact is missing or is not a number, or no fraud was reported in the last 30 days, then the trainer shall save the run as `FAILED` and why. | 21 |
 | R27 | If somebody asks to go back to a model that was never live, then the Staff API shall refuse. | 24 |
 | R28 | While `goes_live` is `person`, the engine shall put a model live only when a person asks for it. | 24 |
 | R29 | While a bank has set no training setting, the engine and the trainer shall use the starting values. | 21 |
