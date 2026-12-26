@@ -62,10 +62,26 @@ func TestAFileThatCannotBePutInPlaceIsRemoved(t *testing.T) {
 	noUnfinishedFile(t, path)
 }
 
+func TestTwoRunsAtOnceDoNotMixTheirFacts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "facts.jsonl")
+	done := make(chan error)
+	for range 2 {
+		go func() { done <- write("testdata/bank", path, "", "../../flyway") }()
+	}
+	if err := errors.Join(<-done, <-done); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.EqualFunc(lines(t, path), lines(t, "testdata/bank/facts.jsonl"), bytes.Equal) {
+		t.Error("the facts are not those of one run")
+	}
+	noUnfinishedFile(t, path)
+}
+
 func noUnfinishedFile(t *testing.T, path string) {
 	t.Helper()
-	if _, err := os.Stat(path + ".unfinished"); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the unfinished file is still there: %v", err)
+	left, err := filepath.Glob(path + ".unfinished*")
+	if err != nil || len(left) > 0 {
+		t.Errorf("unfinished files are still there: %v %v", left, err)
 	}
 }
 

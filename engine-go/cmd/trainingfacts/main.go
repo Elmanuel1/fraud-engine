@@ -36,18 +36,17 @@ func write(bank, path, settingsFile, migrations string) error {
 	if err != nil {
 		return err
 	}
-	unfinished := path + ".unfinished"
-	file, err := os.Create(unfinished)
+	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".unfinished-*") // two runs must not share a file
 	if err != nil {
 		return err
 	}
 	err = postgrestest.Run(migrations, func(db postgrestest.Database) error { return play(bank, newFactsFile(file), s, db) })
 	err = errors.Join(err, file.Close())
 	if err == nil {
-		err = os.Rename(unfinished, path)
+		err = os.Rename(file.Name(), path)
 	}
 	if err != nil {
-		return errors.Join(err, os.Remove(unfinished))
+		return errors.Join(err, os.Remove(file.Name()))
 	}
 	return nil
 }

@@ -93,6 +93,19 @@ class RefusedFactsTest(unittest.TestCase):
         self.facts.unlink()
         self.refused("cannot read .*facts.jsonl.*Run build/trainingfacts")
 
+    def test_banks_with_different_facts_are_named(self):
+        head, *rest = map(json.loads, self.lines)
+        fewer = [head | {"facts": head["facts"][:-1]}, *(line | {"facts": line["facts"][:-1]} for line in rest)]
+        turned = [head | {"facts": head["facts"][::-1]}, *(line | {"facts": line["facts"][::-1]} for line in rest)]
+        out = self.bank / "model.json"
+        for lines, why in ((fewer, head["facts"][-1]), (turned, "their order")):
+            self.facts.write_text("".join(json.dumps(line) + "\n" for line in lines))
+            for banks in ([BANK, self.bank], [self.bank, BANK]):
+                with (self.subTest(why=why, first=banks[0]), mock.patch("sys.argv", ["train", "--data", *map(str, banks), "--out", str(out)]),
+                      self.assertRaisesRegex(SystemExit, f"error: {banks[1]} and {banks[0]} have different facts: {why}\\. Run")):
+                    main()
+        self.assertFalse(out.exists())
+
     def test_the_trainer_stops_without_writing_a_model(self):
         self.facts.unlink()
         out = self.bank / "model.json"

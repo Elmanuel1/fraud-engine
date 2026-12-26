@@ -56,6 +56,17 @@ def _with_facts(folder, settings):
     return [(payment, facts) for payment, (_, facts) in zip(payments, rows)]
 
 
+def _together(folders, banks):
+    """Every bank's examples in one list. The model reads the facts by name and order, so all banks must have the same ones."""
+    names = {folder: list(rows[0][0]) for folder, rows in zip(folders, banks) if rows}
+    first = next(iter(names), None)
+    for folder, here in names.items():
+        if here != names[first]:
+            differ = ", ".join(sorted(set(here) ^ set(names[first]))) or "their order"
+            raise FactsError(f"{folder} and {first} have different facts: {differ}. Run build/trainingfacts again for both in engine-go")
+    return [row for rows in banks for row in rows]
+
+
 def learn(rows, settings=None, trees=TREES, smallest_leaf=SMALLEST_LEAF):
     from sklearn.ensemble import RandomForestClassifier
     if {answer for _, answer in rows} != {0, 1}:
@@ -88,7 +99,7 @@ def main():
     read = partial(examples, settings_path=options.settings, honest_per_bank=options.honest_per_bank)
     with ProcessPoolExecutor(options.at_once) as pool:
         try:
-            rows = [row for bank in pool.map(read, options.data) for row in bank]
+            rows = _together(options.data, list(pool.map(read, options.data)))
         except FactsError as error:
             raise SystemExit(f"error: {error}") from error
     learn(rows, load_settings(options.settings), options.trees, options.smallest_leaf).save(options.out)
