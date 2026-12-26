@@ -68,6 +68,25 @@ Five runs on today's banks, which differ only in the random start, show how much
 
 - With the chain facts, the average run misses less fraud and stops fewer honest payments. The ranges overlap a little.
 
+### For the training module
+
+Read on 2026-12-25.
+
+| # | Topic | Behaviour | Evidence | Status |
+|---|---|---|---|---|
+| P12 | Failure mode | On a copy of the database, `SELECT ... FOR UPDATE` is refused, "because row locks cannot be taken without updating the underlying data files". So the trainer takes its runs in the main database. | [Hot standby](https://www.postgresql.org/docs/17/hot-standby.html#HOT-STANDBY-USERS) | ✅ |
+| P13 | Failure mode | A read that holds up the copy for too long is cancelled: "conflicting queries will be canceled". The trainer reads one day at a time and repeats a cancelled read. | [Hot standby](https://www.postgresql.org/docs/17/hot-standby.html#HOT-STANDBY-CONFLICT) | ✅ |
+| P14 | Edge case | The copy is behind: its data is "eventually consistent with the primary". `pg_last_xact_replay_timestamp()` gives "the time stamp of the last transaction replayed", and `NULL` on a server that is not a copy. A trainer that is working writes its sign of life every minute, so this time moves on a quiet night too. | [Hot standby](https://www.postgresql.org/docs/17/hot-standby.html#HOT-STANDBY-USERS), [functions](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-RECOVERY-CONTROL) | ✅ |
+| P15 | Concurrency | "With `SKIP LOCKED`, any selected rows that cannot be immediately locked are skipped." Two trainers never take the same run. | [SELECT](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE) | ✅ |
+| P16 | Edge case | A partial unique index "enforces uniqueness among the rows that satisfy the index predicate". | [Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) | ✅ |
+| P17 | Edge case | A unique index that cannot wait is checked "immediately". So the old model becomes `REPLACED` before the new one becomes `LIVE`, in one transaction. | [Unique checks](https://www.postgresql.org/docs/17/index-unique-checks.html) | ✅ |
+| P18 | Edge case | "A check constraint is satisfied if the check expression evaluates to true or the null value." So each check on `training_runs` compares `IS NULL` where an empty value must be refused. | [Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html) | ✅ |
+| P19 | Rights | `GRANT` can limit reading, adding and changing to named columns. | [GRANT](https://www.postgresql.org/docs/17/sql-grant.html) | ✅ |
+| P20 | Rights | A row rule can limit which rows a user changes: "Existing table rows are checked against the expression specified in USING". With row security on and no rule, "a default-deny policy is used". The owner and superusers are not limited by it. | [CREATE POLICY](https://www.postgresql.org/docs/17/sql-createpolicy.html), [row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html) | ✅ |
+| P21 | Edge case | Ids are given out before the transaction ends, and "transaction aborts or database crashes can result in gaps". So side by side counts whole days and not from the last id, and a random id may have no row. | [Sequences](https://www.postgresql.org/docs/17/functions-sequence.html) | ✅ |
+| P22 | Limit | A row wider than about 2 kB is compressed or moved aside, and one value holds up to 1 GB. A model is 6.2 MB. | [TOAST](https://www.postgresql.org/docs/17/storage-toast.html) | ✅ |
+| P23 | Scale | "It is not possible to turn a regular table into a partitioned table", but a regular table can be added as one part of a new divided table. `payment_checks` can therefore start as one table. | [Partitioning](https://www.postgresql.org/docs/17/ddl-partitioning.html) | ✅ |
+
 ## pgx v5.13 (Go's PostgreSQL client)
 
 | # | Topic | Behaviour | Evidence | Status |
@@ -86,6 +105,9 @@ Five runs on today's banks, which differ only in the random start, show how much
 | S4 | Behaviour | The probability is the "mean predicted class probabilities of the trees in the forest". | Same page | ✅ |
 | S5 | Size | `model.json` has 150 trees, 198,642 nodes and 70 facts, in 6.2 MB. No threshold is infinite or not a number. A child always comes after its parent; a leaf has -1 for both children. | Probe | ✅ |
 | S6 | Behaviour | Go and plain Python gave the same probability as scikit-learn for 4,000 of 4,000 payments. Rules: round facts to float32, compare `<=` with the float64 threshold, true goes left, take the leaf's stored fraud share as it is, add the trees in order. Dividing the share by the sum of both shares changes the last digit, and so does Python's `sum()`. | Probe | ✅ |
+| S7 | Behaviour | "To obtain a deterministic behaviour during fitting, `random_state` has to be fixed." `train.py` fixes it. | [RandomForestClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html), read 2026-12-25 | ✅ |
+| S8 | Edge case | The guide on randomness does not promise the same result on another version or machine. So the trainer's versions of Python, scikit-learn and numpy are fixed by its commit, and task 19 trains twice and compares. | [Controlling randomness](https://scikit-learn.org/stable/common_pitfalls.html#controlling-randomness), read 2026-12-25 | ✅ |
+| S9 | Limit | A random forest is not among the models that can learn step by step. Each run trains from the beginning. | [Scaling](https://scikit-learn.org/stable/computing/scaling_strategies.html), read 2026-12-25 | ✅ |
 
 `model.json` was trained on 24 simulated banks. On 12 ordinary banks it had not seen, it missed 77 of 5,167 frauds and stopped 126 of 695,313 honest payments. On 12 harder ones, it missed 224 of 8,020 and stopped 126 of 688,646.
 
@@ -96,6 +118,7 @@ Five runs on today's banks, which differ only in the random start, show how much
 | L1 | Edge case | "An implementation may combine multiple floating-point operations into a single fused operation", and the result can differ from Python's. `float64(x*y) + z` prevents it. | [Go specification](https://go.dev/ref/spec). Probe on this Mac: differs without, equal with | ✅ |
 | L2 | Edge case | `math` "does not guarantee bit-identical results across architectures". `math.Log1p` differed from Python in 12,591 of 2,000,000 values by one last digit, and in 0 after rounding to float32. | [math](https://pkg.go.dev/math). Probe | ✅ |
 | L3 | Failure mode | `encoding/json` ignores unknown names unless `DisallowUnknownFields` is set. The page does not cover missing names, so the loader checks for them. | [encoding/json](https://pkg.go.dev/encoding/json) | ✅ |
+| L4 | Failure mode | `exec.CommandContext` stops a program it started when the context ends, by calling its `Kill`. The trainer starts `train.py` this way, so stopping the trainer leaves no training behind. | [os/exec](https://pkg.go.dev/os/exec#CommandContext), read 2026-12-25 | ✅ |
 
 ## LadybugDB, through `GraphDatabase`
 

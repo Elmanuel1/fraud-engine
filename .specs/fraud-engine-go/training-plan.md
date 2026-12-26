@@ -1,0 +1,256 @@
+# Plan: the training module
+
+What to build for [training.md](training.md), one pull request at a time. Requirements R1 to R29 are [there](training.md#requirements), and the reasons are in [decisions.md](decisions.md) and [training.md](training.md#decided-by-claude-open-to-veto). Nothing starts without the user's go-ahead, one task at a time.
+
+## Order
+
+Tasks 9 to 16 are in [services.md](services.md#tasks).
+
+1. Tasks 9 and 10: the engine takes many requests at once, and runs as a service.
+2. Tasks 17 and 18: the tables, then saving decisions and reports. They come before task 11, which reads saved decisions. From this day the bank collects the examples that training needs.
+3. Tasks 11 to 13: the Payments API and the Staff API.
+4. Tasks 19 to 24, in the order below.
+
+| Pull request | What changes for the bank when it is live | Size, in points | Needs |
+|---|---|---|---|
+| 17 Tables and rights | Nothing | 3 | 10 |
+| 18a Save every report | Nothing visible | 2 | 17 |
+| 18b Save every decision | Each decision is kept. It takes a little longer | 4 | 17 |
+| 19a `train.py` learns from given examples | Nothing | 2 | None |
+| 19b Pick the examples | Nothing | 4 | 18a, 18b, 19a |
+| 20 The comparison | Nothing | 4 | 19b |
+| 21a The training settings | Staff can see and change them. Nothing reads them yet | 3 | 13 |
+| 21b The trainer program | Nothing. The bank starts it when 24 is live | 4 | 20, 21a |
+| 22 Side by side | Nothing, for the same reason | 3 | 21b |
+| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 17 |
+| 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21b, 22, 23 |
+
+The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.
+
+## Pull request 17: the tables and the rights
+
+Files: `flyway/V7__create_the_training_tables.sql`, `flyway/V8__let_the_engine_and_the_trainer_use_them.sql`, `flyway/training_test.go`, `internal/postgrestest/postgrestest.go` (a second user), `Makefile` (its name). If other migrations come first, the numbers move up.
+
+V7 is the SQL in [training.md](training.md#four-new-tables). V8:
+
+```sql
+GRANT SELECT, INSERT ON fraud_reports, fact_lists, payment_checks TO ${engine_role};
+GRANT SELECT ON training_runs TO ${engine_role};
+GRANT INSERT (source, started_by, status, attempts, asked_at, finished_at, numbers, model, decided_by, decided_at, note)
+  ON training_runs TO ${engine_role};
+GRANT UPDATE (status, decided_by, decided_at, note) ON training_runs TO ${engine_role};
+
+GRANT SELECT ON fraud_reports, fact_lists, payment_checks, payments, settings_versions, training_runs TO ${trainer_role};
+GRANT SELECT (review_id, account_id, verdict, decided_at)  ON reviews         TO ${trainer_role};
+GRANT SELECT (payment_id, account_id, status, decided_at)  ON paused_payments TO ${trainer_role};
+GRANT SELECT (account_id, customer_type)                   ON customers       TO ${trainer_role};
+GRANT INSERT (source, status, attempts, asked_at) ON training_runs TO ${trainer_role};
+GRANT UPDATE (status, attempts, alive_at, finished_at, learned_until, fraud_checks, honest_checks, code_version,
+              numbers, problem, model) ON training_runs TO ${trainer_role};
+
+ALTER TABLE training_runs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY engine_all      ON training_runs            TO ${engine_role}  USING (true);
+CREATE POLICY trainer_reads   ON training_runs FOR SELECT TO ${trainer_role} USING (true);
+CREATE POLICY trainer_adds    ON training_runs FOR INSERT TO ${trainer_role} WITH CHECK (decided_by IS NULL);
+CREATE POLICY trainer_changes ON training_runs FOR UPDATE TO ${trainer_role} USING (decided_by IS NULL);
+```
+
+Tests, each as the user it is about:
+
+- Each right above works. Every other change, delete and table change is refused, for both users.
+- Refused by the tables: a second active run, a second live model, a live model that does not say who decided, a decision without a reason (R3, R23).
+- The trainer's change of a decided run, also of its `model`, changes no row (R21).
+- `TestTheEngineCanUpdateOnlySevenColumns` in `flyway/memory_test.go` gets the four columns of `training_runs`.
+
+## Pull request 18a: save every report
+
+Files: `internal/repository/{fraud_reports,repository}.go`, `internal/service/{reports,payments,services}.go`, their tests.
+
+`PaymentService.Reported` saves the report for every kind of payment the engine knows. What it does for transfers stays the same.
+
+| Step | Statement |
+|---|---|
+| Read the payment | As today |
+| Save the report | `INSERT INTO fraud_reports ... ON CONFLICT DO NOTHING` |
+| A transfer only: the sign, and the victim's connection | As today |
+
+Tests: a reported withdrawal is saved and adds no sign (R15). A second report changes nothing. All 14 recorded banks give the same decisions.
+
+## Pull request 18b: save every decision
+
+Files: `internal/repository/{payment_checks,reviews,repository}.go`, `internal/service/{fraud,checks_kept,services}.go`, `internal/model/payment_check.go`, their tests, `cmd/decisioncheck` (speed).
+
+`FraudService.Check` makes the facts also when no model is loaded. It saves the row before it answers. When saving fails, it returns an error, and the payment does not go (C9).
+
+| Step | Statement |
+|---|---|
+| The rules refuse and the model agrees, or there is no model: is a review waiting | One `SELECT` on `reviews` for both accounts, by `one_waiting_review` |
+| The model doubts a refusal | As today. `ShowDoubted` already answers this |
+| The list of facts, once for each start and each new list | `INSERT INTO fact_lists ... ON CONFLICT DO NOTHING`, then `SELECT` |
+| Save the decision | One `INSERT INTO payment_checks` |
+
+Tests: the saved facts equal those of `cmd/trainingfacts` on a practice bank. The rules' decision, the answer and `in_review` give the same action, score and warning again through `WithModel` (R1, R16). A failed save gives an error (R2). 99% of decisions stay under 100 ms, not counting the graph (S1).
+
+## Pull request 19a: `train.py` learns from given examples
+
+Files: `fraudengine/train.py`, `fraudengine/given.py`, `tests/test_given.py`.
+
+- `--examples FILE` takes the place of `--data`. The first line has the names of the facts and the settings in use. Each other line has the facts of one payment and whether it was fraud.
+- It uses `learn` as it is, so the practice banks train as before.
+- `requirements.txt` also fixes the version of numpy, and a new file `.python-version` that of Python.
+
+Tests: a practice bank given as examples makes the same `model.json` as `--data` does. The same file gives the same model twice. A file with a missing or broken fact is refused.
+
+## Pull request 19b: pick the examples
+
+Files: `internal/logic/examples/{answers,days}.go`, `internal/repository/{answers,checks_of_a_day}.go`, `internal/service/examples.go`, their tests.
+
+`logic/examples` says what a payment counts as, by the [table](training.md#what-it-learns-from), and which days are for training and for the test. All reads go to the copy of the database:
+
+| Read | Statement | How often |
+|---|---|---|
+| Reports with their payments | `SELECT` from `fraud_reports` joined to `payments` | Once for each month |
+| Accounts answered as a mule | `SELECT` on `reviews`. The latest answer counts | Once |
+| Money those accounts passed on | `SELECT` on `payments` by `payments_sent`, where `passed_on` | Once for each 1,000 accounts |
+| Refused by staff | `SELECT` on `paused_payments` with `REFUSED` | Once |
+| First and last id of a day | Two reads by `checks_by_time` | Each day |
+| Honest candidates | `SELECT` on `payment_checks` by random ids between those two | Each day, until it has its share |
+| Did it go through, was it reported | `SELECT` on `payments` and `fraud_reports` for those payment ids | Each day |
+| The last check of each payment | `SELECT DISTINCT ON (payment_id)` by `checks_of_payment` | Each day |
+
+About 1,000 honest payments a day are needed for training, and 50,000 a day for the test. So a run reads a small part of the table, also at one million payments a day.
+
+Tests, on a practice bank: the examples are exactly those the table names (R4). A reported withdrawal is fraud. A payment of a mule that did not pass money on is left out and counted. The same run picks the same examples again.
+
+## Pull request 20: the comparison
+
+Files: `internal/logic/comparison/{counts,better,groups}.go`, `internal/service/comparison.go`, their tests.
+
+It gives the facts of each test payment to both models, then calls `WithModel` with the saved rules' decision and `in_review`. The current model is the live run's, or the one in `FRAUD_MODEL_FILE`. With neither, the rules' decision stands in for the current model's (R13). It counts right and wrong for fraud and for honest payments, for all and for each group. No new statement: the facts come from 19b.
+
+Tests: a model against itself is `NOT_BETTER`. So is one trained on wrong answers (R7). It works against a live run, against the file and against the rules alone (R13). A model made worse for students only is marked for students (R19). `WithModel` is the engine's own, and nothing is written while comparing.
+
+## Pull request 21a: the training settings
+
+Files: `internal/logic/choices/{training.toml,load.go,change.go,model.go,checks.go}`, `internal/model/settings/settings.go`, `fraudengine/{training.toml,settings.py}`, `tests/test_settings.py`, the recorded banks.
+
+- The new section is `training`, with the settings and [their limits](training.md#settings-staff-can-change). It has a file of its own, because `defaults.toml` is over 200 lines. The limits always leave at least 3 months to learn from.
+- The bank may change it. The model does not read it, so a change does not say "train again".
+- A new setting changes the version of the settings, so the 14 banks are recorded again. No decision may differ.
+
+Tests: a value outside its limits is refused, and so is any `goes_live` but the two (R18). A bank that has set nothing gets the starting values (R29). A changed training setting changes no fact and no decision.
+
+## Pull request 21b: the trainer program
+
+Files: `cmd/trainer/main.go`, `internal/service/{training,training_steps}.go`, `internal/repository/training_runs.go`, `internal/logic/examples/skip.go`, their tests, `README.md`.
+
+| Step | Statement on the main database |
+|---|---|
+| Is a run due, by the days between runs | `SELECT` the newest runs, and the settings in use |
+| Add a scheduled run | `INSERT ... ON CONFLICT DO NOTHING`, on `one_active_run` |
+| Take a waiting run, or one silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with one more attempt, or to `FAILED` after the third, in one transaction |
+| Sign of life, each minute | `UPDATE alive_at`, where the attempt number is still its own |
+| Finish | In one transaction: `SELECT` its own run `FOR UPDATE`, where the attempt number is still its own. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
+
+It reads its settings from environment variables: both database addresses, `FRAUD_MODEL_FILE` as the engine has it, the folder for temporary files and the command for Python. It has no address of its own that others can call.
+
+Tests: it is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run. A run starts when the days between runs have passed, and never with 0 (R24). Too few new frauds gives `SKIPPED` (R5), also before the first model (R25). No reports for 30 days, or a missing fact, gives `FAILED` (R26). Going back during a run makes it compare again. A changed setting counts from the next run (R17). The temporary files are gone after success and after failure. The run holds its examples and code version (R12).
+
+## Pull request 22: side by side
+
+Files: `internal/service/side_by_side.go`, `internal/logic/comparison/days.go`, `internal/repository/checks_of_a_day.go`, their tests.
+
+| Step | Statement |
+|---|---|
+| Does the copy hold the whole day | `SELECT pg_last_xact_replay_timestamp()` where payments are read. Empty means that this is not a copy, so nothing has to be waited for |
+| The day's decisions | `SELECT` on `payment_checks` by `checks_by_time`, read in parts of 10,000 |
+| Save the day | One `UPDATE` of `numbers` on the main database |
+| The last day is done | One `UPDATE` to `READY` |
+
+Tests: the current model beside itself never disagrees. Stopped halfway through a day, it counts no payment twice and misses none (R11). A refusal only the new model doubts gets the decision the engine would give. It also runs beside the rules alone (R13). A copy that is behind makes it wait, and one address for both does not. Decisions and their speed stay the same.
+
+## Pull request 23: change models while running
+
+Files: `internal/logic/learned/file.go` (also reads from memory), `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/live_model.go`, their tests.
+
+- Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
+- A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once.
+- The checks that new settings get from the model (L6), a new model gets from the settings.
+
+| Step | Statement |
+|---|---|
+| Which model is live, each minute | `SELECT id` where `LIVE`, by `one_live_model` |
+| Load it | `SELECT model` by id |
+
+Tests: payments go on during the change, and each uses one model (R9). A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14).
+
+## Pull request 24: the Staff API's five calls, and going live
+
+Files: `internal/controller/training_runs.go`, `internal/service/{going_live,training_requests}.go`, `internal/model/errors.go`, `internal/repository/training_decisions.go`, their tests, `.specs/fraud-engine-go/api-formats.md`.
+
+| Call | Statements, in one transaction each |
+|---|---|
+| Train now | `INSERT` a `WAITING` run. `one_active_run` refuses a second one |
+| List, and one run | One `SELECT`, without the model's text |
+| Use it | The model is loaded and checked first. Then `SELECT` this run `FOR UPDATE` where it is `READY`, `UPDATE` the live run to `REPLACED`, and `UPDATE` this one to `LIVE` |
+| By itself, each minute, when the setting says so | `SELECT` a `READY` run. Then the same, with `SETTING` as the one who decided |
+| Refuse | `UPDATE` to `REJECTED` where it is `SIDE_BY_SIDE` or `READY` |
+| Go back, to a `REPLACED` run or the start | `SELECT` the active run `FOR UPDATE`, and `UPDATE` it to `REJECTED` when it is side by side or ready. `UPDATE` the live run to `REPLACED`. `INSERT` the `ROLLBACK` run as `LIVE`, with the id of the run it came from in `numbers` |
+
+Every transaction takes the active run first and the live run second, so two of them never wait for each other. When the run is not in the expected state, nothing changes and the answer is `409`.
+
+Tests: with `person`, a ready model waits (R28). With `by_itself`, three engine copies put it live once (R8). Two people who use and refuse it at once get one result. A model that cannot be loaded does not go live (R22). Going back refuses the new model that is ready (R20). Going back to a run that was refused, not better or ready is refused (R27). Nobody can give the name `SETTING`. The groups are in the answer (R19). Repeats are safe.
+
+## What goes away
+
+Nothing a bank uses today. Two things change:
+
+- A bank without a model waits longer for each decision, because its facts are made too (18b). Training needs them.
+- `FRAUD_MODEL_FILE` counts only while no trained model is live.
+
+## Security checks
+
+| Check | Result |
+|---|---|
+| Connections | The trainer opens two PostgreSQL connections. Each uses TLS with `sslmode=verify-full` and the bank's certificate authority, and takes its address and password from environment variables. The metrics go out over OTLP with TLS |
+| Least privilege | A database user of its own. It reads named columns only of the tables with people's answers and types. It cannot put a model live, change a decided run, or delete. The engine puts models live |
+| Injection | Every value is a bound parameter. `train.py` is started with a list of arguments and no shell |
+| Unsafe files | The model is JSON, and the loader checks it as today. No pickle is written or read |
+| Two people | A second person approves every change of the training settings, also of the schedule and of `goes_live`. Using a model takes one person or none, as the bank chose |
+| Personal data | The examples hold numbers only: no name, BVN or account number. The temporary folder can be read only by the trainer, and is emptied when a run ends |
+| Logs | Ids and counts only. The list of facts of a payment is not logged |
+| Libraries | Versions are fixed in `go.mod` and `requirements.txt` |
+
+## Reliability checks
+
+| Check | Result |
+|---|---|
+| Payments | They need nothing from the trainer. When it is down for a week, payments go on with the current model |
+| Speed | 99% of decisions in under 100 ms, not counting the graph (S1). 18b measures it before it goes live |
+| Size | At one million payments a day, `payment_checks` grows about 240 GB a year. A run reads about 1,000 payments for each day it learns from, and side by side reads each day once |
+| Stopping | Each step can be done again. A day or a run is saved once, as a whole |
+| Two copies | One takes the run. The attempt number keeps a late one from saving |
+| Going back | One call. Each copy of the engine changes within a minute |
+| Signals | In [training.md](training.md#signals). The alarms belong to the infrastructure |
+
+## The most likely ways it fails
+
+1. **Few reports.** A small bank may need years for 1,000 frauds. It keeps the model it started with, and staff can lower the number to 100.
+2. **Nobody presses the button.** A ready model waits, and no other is trained. A signal shows it after 3 days. The bank can choose `by_itself`.
+3. **Wrong answers from staff.** An honest account answered as a mule teaches the model a mistake. The comparison uses the same answers, so it cannot see this. The latest answer counts, so a corrected one is learned from in the next run.
+4. **A model goes live by itself and is bad.** The share of payments stopped is a signal for each model, and the [safety limit](services.md#the-safety-limit) keeps it from stopping everybody. One call goes back.
+
+## Audit of this plan
+
+Done on 2026-12-25.
+
+| Check | Result |
+|---|---|
+| The code it touches | Two readers listed it, and a third counted it alone: 26 existing files or sets of data. The plan names all of them |
+| A second reader of the whole plan | 14 certain and 5 possible findings, all fixed. The reader did not see the fixes, or U28 to U30. Claude checked those alone |
+| The user's words | Read from the sessions about this change, those since 2026-12-24 in full and the earlier ones by searching. Each statement on training is a decision in [decisions.md](decisions.md) |
+| Repository rules | Files under 200 lines, one migration for tables and one for rights, no more tables or columns than the user approved |
+| Security and reliability | The two tables above |
+| The SQL | Not run. The tests of task 17 run it on PostgreSQL 17 |
+
+**Still open.** Whether a saved decision keeps the suspected kind of fraud. It belongs to task 11, and is listed in [services.md](services.md#to-decide-before-building).

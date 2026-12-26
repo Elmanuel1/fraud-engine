@@ -31,13 +31,21 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U14 | Every time in the APIs is in UTC. Local time is used only to show it, and for the hour of day the model reads (C12). | "Can we standardize to UTC?" |
 | U15 | Fixed values in the APIs are in small letters, such as `cash_out`, not capitals. | "I don't even like the concept of this capital as enums" |
 | U16 | The engine tells the bank about later decisions through webhooks. The bank registers each address, and a second person approves it before it is used. | "So we need the webhook or something, a webhook registration", "Yes, two people" |
-| U17 | The bank can look up the decision on one payment, so the engine will save every decision. The table is still to be approved. | "Yes, add it" |
+| U17 | The bank can look up the decision on one payment, so the engine will save every decision, in `payment_checks` (U20). | "Yes, add it" |
 | U18 | The engine's folders and names say what role the code has: `controller`, `service`, `repository`, `logic` and `model`. There are six services, and checking a payment is separate from recording one. See [The folders](plan.md#the-folders). | "I don't even know which classes are repositories", "logic and types are different things", "decision service and payment are not the same thing", then "yes" to the six services |
 | U18 | A signal that cannot be found is `null`, which means "not known". It is neither good nor bad. | "Can you support null for anyone that we cannot find the this thing, the signals?" |
 | U19 | A safety limit keeps a wrong setting from stopping most payments, and new settings can be tried on past payments before approval. Both are Monzo's ideas: it [limits actions](https://monzo.com/blog/build-a-reactive-fraud-prevention-platform) and tests controls on past data. | "Yes, add both" |
-| U20 | The [training module](training.md): it runs about every 3 days or when somebody asks, and a person approves each new model. Three new tables, `payment_checks`, `fact_lists` and `training_runs`, and a database user for the trainer. Each task still needs a go-ahead. | "Approve the plan" (2026-12-25) |
-| U21 | A new model runs side by side with the current one on live payments before it is approved, instead of deciding on a small share of them. | "side by side" (2026-12-25) |
+| U20 | The [training module](training.md): it runs about every 3 days or when somebody asks. Three new tables, `payment_checks`, `fact_lists` and `training_runs`, and a database user for the trainer. Each task still needs a go-ahead. | "Approve the plan" (2026-12-25) |
+| U21 | A new model runs side by side with the current one on live payments before it goes live, instead of deciding on a small share of them. | "side by side" (2026-12-25) |
 | U22 | Every decision by a person is sent to an address that ends in `/decisions`: on a trained model, a paused payment, a draft of settings and a webhook. Each is a `POST`, as `/reviews/{account_id}/verdicts` is. | "/decisions" and "Rename them too" (2026-12-25) |
+| U23 | The training module is part of this engine, with one separate installation for each bank. It is not one system for many banks, and it does not work with another company's engine. | "This engine first" (2026-12-25) |
+| U24 | Every report of a payment that went through is saved, withdrawals too, in a small table `fraud_reports`. | "Keep every report" (2026-12-25) |
+| U25 | Staff can change in the staff app how often training runs and how long side by side lasts. | "this should be configurable by a staff in a ui" (2026-12-25) |
+| U26 | Each saved refusal says whether a person was about to look at one of the accounts: the column `in_review` of `payment_checks`. | "Save the yes/no" (2026-12-25) |
+| U27 | The page of a run shows the comparison for each group, and marks one that got clearly worse. The mark stops nothing. | "Show each group" (2026-12-25) |
+| U28 | There are scheduled and manual runs. A run needs no approval; only the schedule does. No approval process is built for training. One can be added later. | "We have scheduled runs or manual runs", "The only approval is to create the schedule", "I don't want us to build approval process around it. We can layer approval some library or something later" (2026-12-25) |
+| U29 | Each bank chooses how a better model goes live: a person presses a button, or it starts by itself. | "You have to provide the two options to users. Look, these are company level decisions" (2026-12-25) |
+| U30 | The choices about training are shown when a bank first sets up the engine, with starting values filled in. The bank can skip them and set them later. | "when you set up for the first time, right, it shows you ways to configure your applications", "You can set it later" (2026-12-25) |
 
 ## Who calls the engine
 
@@ -84,14 +92,14 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C13 | The BVN goes only to the graph, as today. | One copy of the most sensitive number is enough. |
 | C14 | Logins are not saved, except the first use of each phone. | The model needs only the first use. The simulated bank has 95,114 logins and 2,376 pairs of account and phone. |
 | C15 | Python's engine stays as the reference to compare with, and reads the same JSON model. | It is what proves Go right. |
-| C16 | Choosing which payments to train on, and their labels, stay in `train.py`. | U1: Python trains. |
+| C16 | For the practice banks, choosing which payments to train on, and their labels, stay in `train.py`. For a bank's own payments, the trainer does both in Go (TR15 in [training.md](training.md#decided-by-claude-open-to-veto)). | U1: Python trains. |
 | C17 | The graph has no connection for an ordinary payment. | No query reads one, and `payments` answers who paid whom. On the simulated bank, 2,955 of 301,646 payments pass money on, so the graph gets about 1 payment in 100. |
 | C18 | Four new settings under `money_chain`: `within_hours = 72`, `least_percent = 50`, `most_percent = 105`, `most_payments = 200`. The model reads three facts from the chain. | These are the values tested. See [the measurements](dependencies.md#do-chains-loops-and-groups-catch-more-fraud). |
 | C19 | Three APIs, one for each caller, in front of one private engine. | A fault in the staff's part then never stops a payment, and each caller can reach only its own calls. |
 
 ## Industry practice
 
-**Save the facts used when deciding, and train on those.** Google's Rules of Machine Learning, rule 29: "The best way to make sure that you train like you serve is to save the set of features used at serving time, and then pipe those features to a log to use them at training time." Rule 32 says to re-use code between training and serving. U1 follows both. One departure: Go writes the facts while it replays a bank's past payments, not during live decisions. The command uses the same code as the decision, and there is no running service yet.
+**Save the facts used when deciding, and train on those.** Google's Rules of Machine Learning, rule 29: "The best way to make sure that you train like you serve is to save the set of features used at serving time, and then pipe those features to a log to use them at training time." Rule 32 says to re-use code between training and serving. U1 follows both. Step 5 departs from it in one way: Go writes the facts while it replays a bank's past payments, with the same code as the decision, because there is no running service yet. The [training module](training.md) saves them during live decisions.
 
 **Let a model's score work with the rules.** Stripe Radar uses its risk level as a condition in rules that block, review or allow. Our three percentages (15, 40 and 55) do the same.
 
@@ -121,8 +129,8 @@ Discussed earlier and not part of step 5:
 
 - The challenges above: sending their names, saving the answers and acting on them. Until then the customer app shows its own warning when `Decision.Warn` is set, and the customer can still send the money.
 - A regular search for mules over the whole payment network, read from `payments`. It is the first test after this step.
-- Running a new model beside the old one before switching.
+- Running a new model beside the old one before switching. It is in [training.md](training.md#side-by-side).
 - `on_call`: whether the customer is on a phone call while paying. It is the first new fact to test after task 8 (user, 2026-12-24: "ok"). The customer app measures it and sends yes, no or not known, because a website cannot tell. It never decides alone, and it stays only if tests show that it catches more fraud. Before building, read the iPhone and Android rules on call state. The API field and any column go to the user first.
-- Training on the answers people give in reviews. The tables save them, so this can be added later.
+- Training on the answers people give in reviews. The [training module](training.md#what-it-learns-from) does this.
 - The second opinion, which stays in Python.
 - The programs around the engine, planned in [services.md](services.md): the engine as a service, which also starts `ExpireEvery` for paused payments, and the three APIs.

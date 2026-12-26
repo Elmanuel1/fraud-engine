@@ -9,7 +9,7 @@ A design for after task 8 of [plan.md](plan.md). Nothing here is built. Each tas
 | Payments API | The bank's payment system | Asks about a payment, says it went through, takes batches | Show reviews or change settings |
 | Staff API | The staff app's server | Reviews and their answers, paused payments, settings | Ask for a decision on a payment |
 | Customer API | The servers behind the customer apps: mobile, web or another | Shows the challenge, takes the answer, reports events | Release a paused payment |
-| Engine | Only the three APIs | Decides, and is the only one that uses the database and the graph | Take requests from outside |
+| Engine | Only the three APIs | Decides, and is the only one that uses the graph. Only the engine and the [trainer](training.md) use the database | Take requests from outside |
 
 - Each program is deployed on its own. They share one codebase, so the messages between them have one definition.
 - An API checks who is calling and that the request is complete, passes it on and returns the answer. It has no fraud rules.
@@ -82,6 +82,8 @@ Before the second person approves new settings, they can see what those settings
 | 15 | **The safety limit** | A setting that would stop everything lets ordinary payments go, still stops those with strong evidence, and raises the alarm |
 | 16 | **The trial on past payments** | With the settings in use, the trial gives the same decisions as were saved. Live payments are not slower |
 
+The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13.
+
 The code is audited and the tasks are planned in detail just before task 9, because tasks 5 to 8 change the engine first.
 
 ## To decide before building
@@ -89,7 +91,7 @@ The code is audited and the tasks are planned in detail just before task 9, beca
 | Question | Needed for |
 |---|---|
 | Tables for batches and their results | 12 |
-| The table that saves every decision, so `GET /payment-checks/{payment_id}` can answer. Today only paused payments are saved | 11 |
+| Whether a saved decision keeps the suspected kind of fraud, which `GET /payment-checks/{payment_id}` shows. `payment_checks` has no column for it | 11 |
 | What a batch as a whole is compared with, such as Ada's usual total for a day | 12 |
 | How the bank's systems prove who they are: a key, or a certificate as well | 11 |
 | Where the challenge and its answer are saved | 14 |
