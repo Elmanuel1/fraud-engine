@@ -48,6 +48,6 @@
 <path d="M815 700V625H330V600" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)" marker-start="url(#m)"/>
 <rect x="559" y="617" width="161" height="18" rx="3" fill="#FFFFFF"/><text x="640" y="630" text-anchor="middle" font-size="12.5" fill="#1D2530">past payments, new model</text>
 <path d="M20 732H8V52H120" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
-<text x="475" y="800" text-anchor="middle" font-size="13" fill="#3B4552">Green answers calls. Orange works on its own and stops nobody when it stops. The webhook sender alone calls outside.</text>
+<text x="475" y="800" text-anchor="middle" font-size="13" fill="#3B4552">Green answers calls. Orange works on its own and stops nobody when it stops. Only the webhook sender calls the bank.</text>
 <text x="16" y="274" font-size="12.5" fill="#1D2530">what was</text><text x="16" y="290" font-size="12.5" fill="#1D2530">decided later</text>
 </svg>

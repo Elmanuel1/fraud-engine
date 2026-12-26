@@ -30,15 +30,16 @@ There are six programs (U34 to U36). Each is deployed on its own. They share one
 | Batch | 3,000 salaries | Those in use |
 | Trial | [Past payments, then new ones a day later](#the-trial-of-new-settings) | A draft |
 
-The database is the one thing they share, so:
+They still share the database, and the live and batch sets share the graph, so:
 
 - The trainer and the trial read payments from a copy of it.
 - Every program and every set has a limit on its connections. Together the limits stay below what the database allows, so live payments always find one.
+- The batch set asks the graph only a limited number of questions at once.
 - Each has a database user of its own, which may do only what its work needs (C32).
 
 **A job that stops loses nothing.** Its work is in the database, and it goes on from there when it starts again. Live payments do not wait for it. While the timer is stopped, a late paused payment stays paused and the staff can no longer release it, so no money goes.
 
-**How the bank learns of a later decision** (U35). The engine saves the decision and the message in one transaction, so neither exists without the other. The timer does the same when it refuses a payment. The webhook sender takes the message, signs it, sends it, and tries again when no answer comes. It is the only program that calls an address given by the bank. The rules for addresses and messages are in [api-formats.md](api-formats.md#webhooks-we-call-the-bank).
+**How the bank learns of a later decision** (U35). The engine saves the decision and the message in one transaction, so neither exists without the other. The timer does the same when it refuses a payment. The webhook sender takes the message, signs it, sends it, and tries again when no answer comes. When the time for trying is over, it keeps the message as failed and writes one `ERROR` line. The bank can still read the decision with `GET /payment-checks/{payment_id}`. It is the only program that calls an address given by the bank. The rules for addresses and messages are in [api-formats.md](api-formats.md#webhooks-we-call-the-bank).
 
 The requests and responses are drafted in [api-formats.md](api-formats.md). What other companies do, and what ours lack, is in [api-comparison.md](api-comparison.md).
 
@@ -98,20 +99,21 @@ For example, Ngozi writes a draft that stops payments at a score of 55. The tria
 
 1. `POST /settings-versions/{version_id}/trials` starts it for a period. The answer is `202`, with the address of the result.
 2. It takes a snapshot: a frozen copy, in a database and a graph of the trial's own. Live payments go on changing the real ones, and the trial does not see that.
-3. The snapshot holds what happened: customers, the payments the bank asked about, those that went through, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. It does not hold what the engine concluded: signs, connections, scores and decisions. The settings in use made those, and a draft may see them differently.
+3. The snapshot holds what happened: customers, the payments the bank asked about, those that went through, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. Watchlist entries, and reports from before task 18, are saved only as signs, so those two are read from there. It does not hold what the engine concluded: other signs, connections, scores and decisions. The settings in use made those, and a draft may see them differently.
 4. The trial plays what happened before the period with the draft, in the order it came. This builds the signs and the connections, and is not counted.
-5. It plays the period and counts. Each payment is judged only by what was known at its time. A report from 10 November says nothing about Ada's payment on 3 November.
+5. It plays the period and counts. Each payment is judged only by what was known at its time. A report from 10 November says nothing about Ada's payment on 3 November. The exception is a customer's type and birth date: when the bank corrected them, only the new value is saved, and the trial uses it for every day.
+6. It plays everything from the end of the period up to now, and does not count it. A trial of November that starts on 15 December then also knows the first half of December.
 
 **Beside live payments**
 
-6. The trial goes on with the memory it has. An hour after each day ends, it takes that day from the copy of the database and plays it with the draft, as the trainer does for [a new model](training.md#side-by-side). A live payment has been answered before this, so it is never slower and never treated differently.
-7. After the last day the trial is `done`, and its snapshot is deleted. Few of these payments have a report yet, so this part counts payments and not frauds.
+7. The trial goes on with the memory it has. An hour after each day ends, it takes what is new from the copy of the database and plays it with the draft, as the trainer does for [a new model](training.md#side-by-side). A live payment has been answered before this, so it is never slower and never treated differently.
+8. The first counted day is the first whole one after the replay. The hours before it are played and not counted. After the last day the trial is `done`, and its snapshot is deleted. Few of these payments have a report yet, so this part counts payments and not frauds.
 
 **Rules for both**
 
-8. The trial changes nothing live. It saves only its result.
-9. It uses the model in use, because that is what the new settings would work with.
-10. A draft that affects the model or its results cannot be approved without a finished trial (U33). The engine refuses it, so no app can skip this. The second person still reads the result and decides. The one exception is a draft that goes back to our defaults: it needs no trial, only the second person.
+9. The trial changes nothing live. It saves only its result.
+10. It uses the model in use, because that is what the new settings would work with.
+11. A draft that affects the model or its results cannot be approved without a finished trial (U33). The engine refuses it, so no app can skip this. The second person still reads the result and decides. The one exception is a draft that goes back to our defaults: it needs no trial, only the second person.
 
 The bank can change six sections today, and `training` is the seventh.
 
@@ -138,7 +140,7 @@ The bank can change six sections today, and `training` is the seventh.
 | 14 | **Bank API, challenges and events**, from [the decisions](decisions.md#challenges) | It cannot release a payment. Each kind of fraud gets its own challenge. The payment system cannot answer a challenge |
 | 15 | **The safety limit** | A setting that would stop everything lets ordinary payments go, still stops those with strong evidence, and raises the alarm |
 | 16 | **The trial of new settings** | With the settings in use, both parts give the same decisions as were saved. Live payments are not slower, and nothing live changes. After a restart it goes on, and no day is counted twice. A draft that affects the model or its results is refused without a trial, and after a change of model. One that goes back to our defaults is not |
-| 25 | **The webhook sender** | It sends to no address inside our own network. A stopped sender or a slow bank loses no message and slows no payment. It cannot read a payment |
+| 25 | **The webhook sender** | It sends to no address inside our own network. A stopped sender loses no message, and a slow bank slows no payment. A message the bank never confirmed is kept as failed. It cannot read a payment |
 
 The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13, and so does task 25.
 
@@ -156,6 +158,7 @@ Each task is planned in detail just before it is built, because the tasks before
 | Tables for webhooks, their secrets and the messages still to be sent, and the rights of the webhook sender and of the timer on them | 10, 13, 25 |
 | Where each request about a payment is saved: its accounts, amount, phone and balance. Today the engine saves only the payments that went through, and without the balance. A trial cannot replay the others, so it cannot say which refused payments a draft would let go | 11, 16 |
 | How the trial learns which accounts share an owner. The BVN is only in the graph (C13) | 16 |
+| Whether a watchlist entry is saved while the watchlist rule is off. Today it is not, so a draft that turns the rule on finds none of them | 16 |
 | The trial's own database and graph, and its right to read the copy | 16 |
 | Where the result of a trial is saved, with the model it used | 16 |
 | Whether staff can change the 3 days beside live payments, as a new setting | 16 |

@@ -403,7 +403,7 @@ These calls never say why a payment is suspicious, because the customer may be t
 - A second person approves it, as with settings, because an address in the wrong hands gets the bank's messages.
 - Only `https`, and only host names the deployment allows. Without that, a webhook could be pointed at a system inside our own network.
 - Redirects are not followed.
-- Only the [webhook sender](services.md#the-parts) calls these addresses. The engine and the APIs call no address outside.
+- Only the [webhook sender](services.md#the-parts) calls these addresses, and it turns the webhook to `active`. The engine's own calls to the graph and to the bank's metrics collector go only to addresses the deployment sets.
 
 ### A message
 
@@ -414,7 +414,7 @@ These calls never say why a payment is suspicious, because the customer may be t
 - `X-Signature-Time` is when this copy was sent, in whole seconds since 1970, such as `1798111800`. A repeat has a new one. `at` in the body is when the event happened, and stays the same.
 - `X-Signature` is an HMAC with SHA-256, made with the secret, in lowercase hex. It covers the value of `X-Signature-Time`, a full stop, and the body exactly as it was sent: `1798111800.{"event_id":...}`.
 - The bank refuses a wrong signature, and a time more than 5 minutes from its own clock.
-- Any `2xx` reply within 10 seconds means it arrived. Otherwise it is sent again, with longer and longer waits, for several hours. How long is a setting.
+- Any `2xx` reply within 10 seconds means it arrived. Otherwise it is sent again, with longer and longer waits, for several hours. How long is a setting, and it is saved with the message. After that the message is kept as failed, and `GET /webhooks/{webhook_id}` shows it.
 - The same message can arrive twice, and messages can arrive in another order. `event_id` stays the same in a repeat.
 - A message has no account, amount or reason.
 - No message means the payment stays paused.

@@ -5,6 +5,8 @@
 - **The engine**: the Go engine in `engine-go/`.
 - **The trainer**: `fraudengine/train.py`.
 - **The facts command**: `engine-go/cmd/trainingfacts`, new.
+- **The Bank API, the webhook sender and the timer**: programs planned in [services.md](services.md#the-parts). The timer refuses paused payments whose time has run out.
+- **The trial**: a set of copies of the engine that runs a draft of the settings.
 
 The requirements of the [training module](training.md#requirements), R1 to R33, are in its own file. There, "the trainer" is the new Go program that uses `train.py`.
 
@@ -50,9 +52,9 @@ The reasons are U33, U37, U38, C26, C27, C30 and C31 in [decisions.md](decisions
 | V3 | When a person goes back to an earlier version of the settings, the engine shall use it without a trial. | 13 |
 | V4 | When a second person approves going back to our defaults, the engine shall use them without a trial. | 13 |
 | V5 | When the bank has fewer past payments than a trial must cover, the engine shall run the replay over all there are, also when there are none. | 16 |
-| V6 | When the replay of a trial is done and the bank has asked about a payment before, the engine shall play the payments of the next 3 days with the draft, without changing or delaying a decision. | 16 |
-| V7 | While a trial plays a payment, it shall use only what was known at the time of that payment. | 16 |
-| V8 | The trial shall work out signs and connections with the draft, and shall not read those of the live engine. | 16 |
+| V6 | When the replay of a trial is done and the bank has asked about a payment before, the trial shall play the payments since the end of the replayed period without counting them, and then those of 3 whole days, without changing or delaying a decision. | 16 |
+| V7 | While a trial plays a payment, it shall use only what was known at the time of that payment, and the latest saved type and birth date of each customer. | 16 |
+| V8 | The trial shall work out signs and connections with the draft, and shall read from the live engine's signs only fraud reports and watchlist entries. | 16 |
 | V9 | When a trial ends, also when it fails, the engine shall delete its snapshot. | 16 |
 
 ## The programs
@@ -61,9 +63,9 @@ The reasons are U34 to U36, C28 and C32 in [decisions.md](decisions.md). The pro
 
 | ID | Requirement | Task |
 |---|---|---|
-| G1 | While a batch, a trial or a training run is working, 99% of live decisions shall stay under the limit of S1. | 12, 16, 21 |
+| G1 | While a batch, a trial or a training run is working, 99% of live decisions shall take under 100 ms, leaving out the time spent in the graph, and the live engine's time in the graph shall not grow by more than a tenth. | 12, 16, 21 |
 | G2 | When a decision is made after the bank was already answered, the engine or the timer shall save the decision and its message in one transaction. | 10, 13, 25 |
-| G3 | If the bank does not confirm a message, then the webhook sender shall send it again, with longer and longer waits, for as long as the settings say. | 25 |
+| G3 | If the bank does not confirm a message, then the webhook sender shall send it again, with longer and longer waits, until the time saved with the message. After that it shall keep the message as failed and write one `ERROR` line. | 25 |
 | G4 | If an address leads into our own network or is not on the deployment's list, then the webhook sender shall not call it. | 25 |
 | G5 | If one of the bank's systems makes a call it was not given, then the Bank API shall refuse it with `403`. | 11, 14 |
 | G6 | While the timer is stopped, a paused payment whose time has run out shall stay stopped. | 10 |
@@ -113,10 +115,10 @@ The reasons are U34 to U36, C28 and C32 in [decisions.md](decisions.md). The pro
 
 | Pattern | IDs |
 |---|---|
-| Always | M1, M7, M12, L1, L2, L5, D8, T1, T2, S1, S2 |
-| While | M13, M15, V2, S3 |
-| When | M2, M3, M6, M8, M10, M11, M14, M16, V3 to V5, L7, D1 to D7 |
-| If, then | M4, M5, M9, M17, V1, L3, L6, T3 |
+| Always | M1, M7, M12, V8, L1, L2, L5, D8, T1, T2, S1, S2 |
+| While | M13, M15, V2, V7, G1, G6, S3 |
+| When | M2, M3, M6, M8, M10, M11, M14, M16, V3 to V6, V9, G2, L7, D1 to D7 |
+| If, then | M4, M5, M9, M17, V1, G3 to G5, L3, L6, T3 |
 | Where | L4 |
 
 ## Build order
