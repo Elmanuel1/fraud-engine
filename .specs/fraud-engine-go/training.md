@@ -69,7 +69,7 @@ It continues from the last decision it read, so a restart loses nothing. Few of 
 
 ## Knowing what a model learned from
 
-Each run saves the ids of the checks it learned from, in two lists: fraud and honest. Saved checks are never changed or deleted, so the same examples can be read again years later, also when new reports have changed the answers since. With the version of the code, the same model can be made again.
+Each run saves the ids of the checks it learned from, in two lists: fraud and honest. Saved checks are never changed or deleted, so the same examples can be read again years later, also when new reports have changed the answers since. With the version of the code, the same model can be made again. For 10,000 frauds and 312,000 honest payments, the lists take 1 MB.
 
 ## When something goes wrong
 
@@ -102,7 +102,7 @@ Whoever pressed "train now" cannot approve that run's model. A scheduled run nee
 
 ## Three new tables
 
-`payment_checks` is the table already planned for saving every decision (U17), with the facts added. The statements below ran on PostgreSQL 17, and the rules in them refused a second active run, a second live model and an approval by the person who started the run.
+`payment_checks` is the table already planned for saving every decision (U17), with the facts added. The statements below ran on PostgreSQL 17, and the rules in them refused a second active run, a new run while a model is side by side, a second live model and an approval by the person who started the run.
 
 ```sql
 CREATE TABLE fact_lists (                 -- the names of the facts, in order. A new row only when the list changes
