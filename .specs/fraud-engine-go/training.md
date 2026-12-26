@@ -31,6 +31,24 @@ It is part of this engine, and each bank has an installation of its own (U23). A
 
 The trainer has two database addresses. It reads payments from a copy, and takes and saves its runs in the main database, because a copy cannot be written to. Both can be the same address. It has a database user of its own, which can change only `training_runs`.
 
+## Using it for something else
+
+The parts that train know nothing about fraud (U31). They ask whether something is "yes" or "no". Here, "yes" means that Ada's payment was fraud. For loans, it could mean that Bola did not pay back.
+
+| General part, used again as it is | Fraud part, written again for each use |
+|---|---|
+| Scheduled and manual runs, skipping, starting again | The examples: which are "yes", which are "no", their facts and their groups |
+| Splitting by time, and training with `train.py` | The saved decisions of one day |
+| The comparison, and side by side | What the decision would be with a given model |
+| Going live, going back, the Staff API's five calls, and the trainer's metrics | Whether a model can be used at all |
+| The tables `training_runs` and `fact_lists` | The tables `payment_checks` and `fraud_reports` |
+
+- The fraud part is one Go interface with four functions, one for each of its first four rows. The general part gets it when the program starts.
+- The general part never opens a model. It hands the saved text to the fraud part, so another use can also have another kind of model.
+- The linter fails the build when the general part uses a fraud part. A test runs the whole general part on made-up loans.
+- One installation learns one thing. Another use is another program, with a database of its own.
+- The values of the training settings are general. Saving and approving them belongs to the engine's own settings, so another use brings its own way to save them, or keeps the starting values.
+
 ## What it learns from
 
 | Payment | Counts as |
@@ -159,8 +177,8 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   alive_at      timestamptz,              -- the trainer's last sign of life
   finished_at   timestamptz,
   learned_until timestamptz,              -- the last day it learned from. Empty when it did not train
-  fraud_checks  bigint[],                 -- payment_checks it learned from as fraud
-  honest_checks bigint[],                 -- and as honest
+  yes_examples  bigint[],                 -- the saved decisions it learned from as "yes": here, fraud
+  no_examples   bigint[],                 -- and as "no": here, honest
   code_version  text,                     -- the commit of the trainer
   numbers       jsonb,                    -- the run's settings, examples used and left out, the comparison, each day side by side
   problem       text,                     -- why it was skipped or failed
@@ -249,6 +267,7 @@ For example, Ngozi asks for a run each week, and Chidi approves the new schedule
 | Time a model has been `READY` | Over 3 days. No new run starts until then | Trainer | 21 |
 | Fraud missed and honest payments stopped, for each run | Both get worse 3 runs in a row | Trainer | 21 |
 | Engine copies by model | Two models for more than 10 minutes | Engine | 23 |
+| Connections that failed on the password or the certificate | Any | Trainer | 21 |
 
 ## Tasks
 
@@ -287,6 +306,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | TR16 | Facts made under older settings are used | Rules 29 and 32 of Google's guide: learn from what the engine saw. Throwing them away after each change of settings would leave too few frauds |
 | TR17 | `payment_checks` is one table, not one for each month | A table for each month needs somebody to add the next one. PostgreSQL can take the whole table in later as one part of a divided table |
 | TR18 | No MLflow or other model registry | Its version names, notes and approval are the columns of `training_runs`. It would be one more service with a database of its own in each bank |
+| TR19 | The general parts are folders in this repository, not a library of their own | Nobody else uses them yet. Moving them out is easy later, because they use nothing of fraud |
 
 ## Requirements
 
@@ -296,7 +316,7 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R2 | If the decision cannot be saved, then the engine shall return an error. | 18 |
 | R3 | While a run is waiting, running, side by side or ready, the Staff API shall refuse to start another. | 17, 24 |
 | R4 | The trainer shall learn only from payments made before the test days. | 19 |
-| R5 | When a scheduled run finds fewer new frauds than the settings ask for, the trainer shall skip it and save why. | 21 |
+| R5 | While the data passes the checks of R26, when a scheduled run finds fewer new frauds than the settings ask for, the trainer shall skip it and save why. | 21 |
 | R6 | If the trainer stops during a run, then the trainer shall start that run again, up to 3 attempts in all. | 21 |
 | R7 | When the new model is not clearly better, the trainer shall save the run as `NOT_BETTER`. | 20 |
 | R8 | While `goes_live` is `by_itself`, the engine shall put a ready model live within a minute and save `SETTING` as the one who decided. | 24 |
@@ -321,6 +341,8 @@ Each needs the user's go-ahead. [training-plan.md](training-plan.md) has the fil
 | R27 | If somebody asks to go back to a model that was never live, then the Staff API shall refuse. | 24 |
 | R28 | While `goes_live` is `person`, the engine shall put a model live only when a person asks for it. | 24 |
 | R29 | While a bank has set no training setting, the engine and the trainer shall use the starting values. | 21 |
+| R30 | If a general training part uses a fraud part, then the build shall fail. | 20 |
+| R31 | When another use gives its own examples and decisions, the general training parts shall run it without a change. | 21, 22, 24 |
 
 ## Industry practice
 
