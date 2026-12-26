@@ -95,36 +95,39 @@ Files: `internal/repository/payments.go`, `internal/service/{payments,reports,se
 
 **The same payment twice at once.** The bank sends TXN7 to one engine, and again to another before the first call has ended. Both find it unsaved. The second one saves nothing, and then reads what was saved instead of going by its own answer. On one engine, the turn already prevents this.
 
-**A report while the payment is being connected.** The engine has read that TXN7 is not reported, and is about to connect Ada to Bola in the graph. Now Ada reports TXN7, and the report cuts her loose. Then the connection is written, and ties her to Bola again. So after each write to the graph, `Record` asks whether TXN7 itself was reported. If it was, it does what the report does: it cuts Ada loose, unless she is a suspect herself. When that fails, the call gives an error, and the bank repeats it. A repeat that finds its own payment reported cuts her loose too.
+**One rule for the connection of two accounts.** Payments and reports can cross. The engine is about to connect Ada to Bola because of TXN7. Ada reports TXN7, and the report cuts her loose. Then the connection is written, and ties her to Bola again. So every step goes by one question to the database:
 
-Only a report of the same payment counts here. Ada may have reported an earlier payment to Bola, and later pass money on to Bola with TXN9. TXN9 connects them, as today, and no decision changes.
+> Did Ada pass money on to Bola with a payment that was not reported, and that was not made before the newest report of a payment from her to him?
 
-**Cutting never removes a newer connection.** The graph has one connection for two accounts, whichever payment made it. So a repeat of TXN7, or of its report, would also cut what TXN9 connected. That is why the step that cuts, `clearVictim`, ends with one question to the database: did Ada pass money on to Bola after the newest report of any payment from her to him?
+The new step `settle` asks it, and makes the graph match the answer:
 
-- No: they stay apart.
-- Yes: `clearVictim` connects them again, and then asks once more. If a new report has come in between, the answer is now no, and it cuts again. So it ends as soon as no new report comes in.
+1. Yes: it connects them. No: it cuts them apart, unless Ada is a suspect herself. Then it leaves the graph as it is, as today.
+2. It asks again. If the answer has changed, it starts again with the new one. So it ends as soon as nothing new comes in.
 
-`Record` and `Reported` share this step. No lock is needed, because every payment and every report is saved before the graph is changed. Either the question finds TXN9, or TXN9 is connected after the cut. When a step fails, the call gives an error, and a repeat does it all again. A report that is sent again keeps the time of the first one, so the connection between the accounts stays as it was.
+- `Record` calls `settle` for a payment that passed money on, once it is saved, and at every repeat.
+- `Reported` calls it after the report is saved, in place of its own cut. It still cuts the phone as today.
+- No lock is needed. Payments and reports are saved before the graph is changed, and whoever changes the graph asks again afterwards.
+- When a step fails, the call gives an error, and a repeat settles it.
 
-The graph can also fail while it connects TXN9. The bank then sends TXN9 again, and `Connects` must say yes, although TXN7 was reported. So `Connects` goes by the same rule: a payment belongs in the graph when it passed money on and was made after the newest report between the two accounts. Today any report between them makes it say no.
+In the order a bank sends things, this gives what the engine gives today. Ada reports TXN7, and later passes money on to Bola with TXN9: they are connected. What changes is only what happens when calls cross, fail or are repeated.
 
 | Statement | Change |
 |---|---|
-| `Connects`, whether a saved payment belongs in the graph | Compares the time of the payment with the newest report between the two accounts. Also says whether this payment itself was reported. Both come from the rows it reads already. Read once more when a second call lost to the first, and once more after each write to the graph. About 1 payment in 100 writes to it (C17) |
-| The reads of `Connections.Suspicious` and `Sender`, then `ForgetPass` and `ForgetPhone` in the graph | Also by a call that finds its own payment reported, after its write or at the start of a repeat. They are the steps of `clearVictim`, as the report runs them |
-| New: whether a payment between the two accounts passed money on, with a `paid_at` after the latest `seen_at` of the reports of all payments between them | One `SELECT` on `payments` and `warning_signs`, after each cut in `clearVictim` and after each connection it makes. When the answer is yes, `AddPass` in the graph |
+| `Connects`, whether a saved payment belongs in the graph | Says whether this payment is saved, whether it passed money on, and the answer to the question above. One `SELECT` on `payments` and `warning_signs`, as today. Asked at the start of `Record`, once more when a second call lost to the first, and in `settle` before and after each change of the graph. About 1 payment in 100 passes money on (C17) |
+| `Connections.Suspicious` | Also in `Record`, only when the answer is no |
+| `AddPass` and `ForgetPass` in the graph | From `settle` |
 
 Tests:
 
 - With two connections, and Ada's payments held up by another server, five payments by Ada wait and Chidi's check still ends (M15).
 - A cancelled payment leaves the queue, and the next one goes on (M15).
 - Two engines get the same payment, and both find it unsaved before either saves. It is saved once. The engine that lost had worked out another answer, and goes by the saved one (M16).
-- A graph made for the test lets a report through just before a connection is written, for a first call and for a repeat. No connection is left (M17). A suspect stays connected.
-- Ada reports TXN7, and later passes money on to Bola with TXN9. TXN9 connects them. All 14 recorded banks give the same decisions.
-- TXN7 is then sent again, and in another test its report. Ada and Bola are still connected at the end, also when a second engine saves TXN9 between the cut and the question (M3).
-- TXN10, also from Ada to Bola, comes after TXN9 and is reported. Then TXN7 is sent again. No connection is left, also when the report of TXN10 arrives just before `clearVictim` connects them again (M17).
-- TXN7 is reported. TXN9 is saved, and the graph fails. TXN9 is sent again, and connects them (M5).
-- Cutting Ada loose fails at the graph. The call gives an error, and the repeat cuts her loose (M17).
+- A graph made for the test lets a report through just before a connection is written, for a first call and for a repeat. The report is about the same payment, or about another one between the two. No connection is left (M17). A suspect stays connected.
+- The same graph lets TXN9 through just before a cut. Ada and Bola are connected at the end.
+- After a report of TXN7, TXN9 connects them. TXN7 and its report are then sent again, and they stay connected (M3). After TXN10 is made and reported too, no repeat connects them (M17).
+- A payment and a report of an earlier one have the same second. The payment connects them, as today.
+- The graph fails while it connects TXN9, or while it cuts. The call gives an error, and the repeat puts it right (M5, M17).
+- All 14 recorded banks give the same decisions.
 
 ## Pull request 9d: the proof and the speed
 
@@ -163,7 +166,7 @@ Each of these can already happen with two servers. None lets a payment go unchec
 | A check reads the database 10 to 25 times. A payment or report saved in between is seen by some reads and not by others | One view for all reads would hold a connection during the graph's part, and the graph would still have its own view |
 | Chidi pays Ada, and Ada passes it on within the same milliseconds. Ada's payment can be saved as "did not pass money on" with chain length 2 | The bank must send an account's payments in order. Out of order, the answer is also wrong when they come one after another. Task 11 says so in the API |
 | Ada reports Bola, and pays somebody else before the report has cut her loose. She can get a sign for standing close to suspects | The report saves Bola's sign first, because warning others matters more. With our starting settings this sign adds no points to a payment, and staff can answer "honest" |
-| Ada paid with a new phone and reported the payment, which cuts the phone from her account. She uses it again, and it is connected again. Then the bank repeats the payment or the report, and the phone is cut once more | A repeated report does this today. The next use of the phone connects it again |
+| Ada paid with a new phone and reported the payment, which cuts the phone from her account. She uses it again, and it is connected again. Then the bank repeats the report, and the phone is cut once more | As today. The next use of the phone connects it again |
 | Two reports by Ada and Bola about each other cut neither loose | It is the careful side |
 | Two "this account was quiet for long" signs instead of one | One kind counts once |
 | The staff's list can show a review that was answered a moment ago | It is right after the next refresh |
@@ -206,7 +209,7 @@ Simpler and larger options that were compared:
 | Project rules (`architecture`, `.golangci.yml`, README) | PASS. `service` uses only `logic`, `repository` and `model`. The proof is in a command, where time may be read |
 | Memory | PASS. The store is empty |
 | Diagnose before patching | FIXED. The first idea was a lock around the shared settings. The cause is that a payment has no version of its own, so it gets one |
-| SQL and transactions | PASS. One new `SELECT`, in 9c, outside a transaction. The order of locks stays: the turn in memory, then the payer, then the account |
+| SQL and transactions | PASS. No new statement: `Connects` answers more, outside a transaction. The order of locks stays: the turn in memory, then the payer, then the account |
 | Security | PASS. No new connection, input or credential |
 | Reliability | FIXED. The busy payer was not in the task and is now 9c |
 | Reuse | PASS. `Connects` and `ForgetPass` exist. The proof extends `decisioncheck` |
