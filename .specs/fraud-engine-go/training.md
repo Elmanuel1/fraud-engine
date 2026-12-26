@@ -10,8 +10,9 @@ The training module makes a new model from the bank's own payments, about every 
 2. Ten days later Ada reports the payment as fraud. From that moment Bola looks riskier to the engine. This is already built, and it is not training.
 3. Runs happen every 3 days. Ada's payment is learned from once it is 44 days old, because newer payments are needed for the test.
 4. The run compares the new model with the one in use, on payments neither has learned from.
-5. The new model is better. Chidi sees the numbers in the admin portal and approves it.
-6. Every copy of the engine changes to the new model within a minute. No payment waits.
+5. The new model is better. For 7 days it runs side by side with the current one: both score every live payment, and only the current one decides.
+6. Chidi sees the numbers of both in the admin portal and approves the new one.
+7. Every copy of the engine changes to the new model within a minute. No payment waits.
 
 ## The parts
 
@@ -49,13 +50,26 @@ The trainer reads payments from a copy of the database, whose address is a setti
 3. Split by time. Payments made 30 to 44 days ago are the test. The model learns only from payments before them.
 4. Train with `train.py`.
 5. Compare. Go gives every fraud of the test days, and at most 700,000 honest payments, to both models and applies the same decision rules as the engine, starting from the saved rules' decision.
-6. Save the model, its numbers and the result: `READY` or `NOT_BETTER`.
+6. Save the model, its numbers, the examples it learned from and the version of the code. The result is `SIDE_BY_SIDE` or `NOT_BETTER`.
+7. After 7 days side by side, the run is `READY` for approval.
 
-A new model is **better** when the payments it gets right and the current one gets wrong clearly outnumber the opposite. This is counted separately for fraud and for honest payments: better in one, and not worse in the other. "Clearly" means a difference larger than twice the square root of the payments on which they disagree. So a person is asked only when there is something to gain. When a newer run is also better, it replaces the one still waiting for approval.
+A new model is **better** when the payments it gets right and the current one gets wrong clearly outnumber the opposite. This is counted separately for fraud and for honest payments: better in one, and not worse in the other. "Clearly" means a difference larger than twice the square root of the payments on which they disagree. So a person is asked only when there is something to gain. No other run starts while a model is side by side or waits for approval, so there is one new model to judge at a time. Refusing it makes room for the next.
 
 The page for approval also shows how many stopped payments the new model would let go, because the test has no answer for those.
 
 The tested model is the one that goes live, so it knows nothing of the last 44 days. Reports from those days still count in every decision, through the warning signs.
+
+## Side by side
+
+Every hour the trainer reads the newly saved decisions, gives their facts to the new model, and applies the same decision rules. Ada's payment is answered before this happens, so it is never slower and never treated differently.
+
+For each day it saves, for both models: payments stopped, warned about and let go, and how often the two disagree. The approval page also lists the payments on which they disagree, so Chidi can look at some.
+
+It continues from the last decision it read, so a restart loses nothing. Few of these payments have an answer yet: fraud is reported late. Side by side shows whether the new model behaves sensibly on today's payments. The comparison in step 5 shows whether it is right.
+
+## Knowing what a model learned from
+
+Each run saves the ids of the checks it learned from, in two lists: fraud and honest. Saved checks are never changed or deleted, so the same examples can be read again years later, also when new reports have changed the answers since. With the version of the code, the same model can be made again.
 
 ## When something goes wrong
 
@@ -78,7 +92,7 @@ A restarted copy loads the live model from the database before it takes payments
 
 | Method | Address | What it does | Success |
 |---|---|---|---|
-| `POST` | `/training-runs` | Train now | `202` with its address, or `409` when one is active |
+| `POST` | `/training-runs` | Train now | `202` with its address, or `409` when one is active, side by side or waiting for approval |
 | `GET` | `/training-runs` | Every run, and which model is in use | `200` |
 | `GET` | `/training-runs/{run_id}` | One run: its state, its numbers, why it was skipped or failed | `200` |
 | `PUT` | `/training-runs/{run_id}/decision` | Approve or refuse the model, with a name and a reason | `201`, repeat `200` |
@@ -101,13 +115,16 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   source        text        NOT NULL CHECK (source IN ('SCHEDULE', 'PERSON', 'ROLLBACK')),
   started_by    text,                     -- empty for the schedule
   status        text        NOT NULL CHECK (status IN ('WAITING', 'RUNNING', 'SKIPPED', 'FAILED', 'NOT_BETTER',
-                                                       'READY', 'LIVE', 'REPLACED', 'REJECTED')),
+                                                       'SIDE_BY_SIDE', 'READY', 'LIVE', 'REPLACED', 'REJECTED')),
   attempts      int         NOT NULL,
   asked_at      timestamptz NOT NULL,
   alive_at      timestamptz,              -- the trainer's last sign of life
   finished_at   timestamptz,
   learned_until timestamptz,              -- the last point. Empty when it did not train
-  numbers       jsonb,                    -- examples used and left out, and the comparison
+  fraud_checks  bigint[],                 -- payment_checks it learned from as fraud
+  honest_checks bigint[],                 -- and as honest
+  code_version  text,                     -- the commit of the trainer
+  numbers       jsonb,                    -- examples used and left out, the comparison, and each day side by side
   problem       text,                     -- why it was skipped or failed
   model         text,                     -- the JSON file, about 6 MB
   decided_by    text,
@@ -115,7 +132,7 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   note          text,
   CHECK (source <> 'PERSON' OR decided_by <> started_by)
 );
-CREATE UNIQUE INDEX one_active_run ON training_runs ((true)) WHERE status IN ('WAITING', 'RUNNING');
+CREATE UNIQUE INDEX one_active_run ON training_runs ((true)) WHERE status IN ('WAITING', 'RUNNING', 'SIDE_BY_SIDE', 'READY');
 CREATE UNIQUE INDEX one_live_model ON training_runs ((true)) WHERE status = 'LIVE';
 
 CREATE TABLE payment_checks (             -- every decision, with the facts behind it
@@ -149,13 +166,15 @@ Nobody can delete. Neither the facts nor the model holds a name, a BVN or an acc
 
 ## Settings and signals
 
-Settings of the trainer: every 3 days, 20 new reports, 1,000 frauds, 30 days of waiting, 14 days of test, 12 months. All six are starting values. Tasks 19 and 21 try them on the practice banks.
+Settings of the trainer: every 3 days, 20 new reports, 1,000 frauds, 30 days of waiting, 14 days of test, 12 months, 7 days side by side. All seven are starting values. Tasks 19 and 21 try them on the practice banks.
 
 | Metric | Somebody should look when |
 |---|---|
 | Time since the last finished run, skipped ones included | Over 7 days |
 | Runs by result | A run is `FAILED` |
 | Age of the model in use | Over 90 days |
+| Share of payments stopped each day, by model | Over twice or under half the average of the 7 days before |
+| Time a model has waited for approval | Over 3 days. No new run starts until then |
 | Fraud missed and honest payments stopped, for each run | Both get worse 3 runs in a row |
 | Engine copies by model | Two models for more than 10 minutes |
 
@@ -170,8 +189,9 @@ Each needs the user's go-ahead, and is planned in detail, file by file, just bef
 | 19 | **Pick the examples and train from the database** | On a practice bank, the examples are those the table above names. No payment from the test days is learned from |
 | 20 | **The comparison** | The same model against itself gives `NOT_BETTER`. A model trained on wrong answers does too |
 | 21 | **The trainer runs by itself**: schedule, skipping, starting again, metrics | It is stopped at each step and finishes after a restart. Two trainers do one run |
-| 22 | **The engine changes models while it runs** | Payments go on during the change. A broken model is refused. A restart keeps the live one |
-| 23 | **The Staff API's five calls** | The person who started a run cannot approve it. Repeats are safe |
+| 22 | **Side by side** | The current model beside itself never disagrees. Decisions and their speed are unchanged. A restart counts no payment twice |
+| 23 | **The engine changes models while it runs** | Payments go on during the change. A broken model is refused. A restart keeps the live one |
+| 24 | **The Staff API's five calls** | The person who started a run cannot approve it. Repeats are safe |
 
 ## Decided by Claude, open to veto
 
@@ -187,20 +207,25 @@ Each needs the user's go-ahead, and is planned in detail, file by file, just bef
 
 | TR8 | The trainer also uses the engine's database, with fewer rights | Sending millions of rows through the engine would slow payments |
 
+| TR9 | Side by side reads saved facts, not the live request | It gives the same probabilities, and cannot slow a payment |
+| TR10 | No small share of traffic first | The user chose side by side. Ada and Bola are then never treated differently |
+
 ## Requirements
 
 | ID | Requirement | Task |
 |---|---|---|
 | R1 | When the engine checks a payment, the engine shall save the decision, the facts, and which settings and model it used. | 17 |
 | R2 | If the decision cannot be saved, then the engine shall return an error. | 17 |
-| R3 | While one run is waiting or running, the Staff API shall refuse to start another. | 18, 23 |
+| R3 | While a run is waiting, running, side by side or ready for approval, the Staff API shall refuse to start another. | 18, 24 |
 | R4 | The trainer shall learn only from payments made before the test days. | 19 |
 | R5 | When a scheduled run finds fewer than 20 new frauds, the trainer shall skip it and save why. | 21 |
 | R6 | If the trainer stops during a run, then the trainer shall start that run again, at most 3 times. | 21 |
 | R7 | When the new model is not clearly better, the trainer shall save the run as `NOT_BETTER`. | 20 |
-| R8 | If the person who started a run approves its model, then the Staff API shall refuse. | 23 |
-| R9 | When a model is approved, each copy of the engine shall use it within a minute, without delaying a payment. | 22 |
-| R10 | If an approved model cannot be loaded, then the engine shall keep its current model and log an `ERROR`. | 22 |
+| R8 | If the person who started a run approves its model, then the Staff API shall refuse. | 24 |
+| R9 | When a model is approved, each copy of the engine shall use it within a minute, without delaying a payment. | 23 |
+| R10 | If an approved model cannot be loaded, then the engine shall keep its current model and log an `ERROR`. | 23 |
+| R11 | When a new model is better, the trainer shall score each live payment with it for 7 days, without changing or delaying a decision. | 22 |
+| R12 | When a run trains a model, the trainer shall save which checks it learned from and the version of its code. | 19 |
 
 ## Industry practice
 
@@ -209,6 +234,8 @@ Each needs the user's go-ahead, and is planned in detail, file by file, just bef
 - **Save the facts when deciding.** [Google's rules 29 and 32](https://developers.google.com/machine-learning/guides/rules-of-ml).
 - **Test on later days than those learned from.** Rule 33: with data until January 5th, "test the model on the data from January 6th and after."
 - **Late reports.** [A study of 75 million card payments](https://boracchi.faculty.polimi.it/docs/2017_FraudsTNNLS.pdf) treats payments nobody disputed as genuine after a waiting time, uses random forests, and trains each day.
+
+- **Side by side, and records.** [Uber](https://www.uber.com/blog/michelangelo-machine-learning-platform/) compares models with "side-by-side A/B testing", and keeps with each model a "reference to training and test data sets". Google's guide keeps the versions of the code that ran. Uber's test may let both models decide. Here only the current one does.
 
 Two departures. The study trains each day, and this design about every 3, as the user asked. The study also found better alerts with one model for the investigators' answers and another for late reports. This design has one model, because staff answers are few at first. Try two when there are enough.
 
