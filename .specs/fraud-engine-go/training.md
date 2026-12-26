@@ -93,7 +93,7 @@ Each part can be extended, deployed and scaled without the others (U32).
 | Part | Extend | Deploy | Scale |
 |---|---|---|---|
 | Engine | Another kind of model is loaded by the use's own part | On its own, one copy after another. Payments go on | More copies. They share the database and the graph, so more than one copy needs the graph service that is not chosen yet (U4) |
-| Staff API's training calls | Another use has the same calls | With the Staff API | More copies. They keep nothing in memory |
+| Staff API: the addresses and checks of the training calls | Another use has the same calls | With the Staff API. The work behind the calls is in the engine, and is deployed with it | More copies. The Staff API keeps nothing in memory. The work behind the calls scales with the engine |
 | Trainer | Another use, training program or place | On its own. Payments do not need it | A second copy takes over when the first stops. The training itself scales in its place: a bigger machine, or many |
 | Database | New tables and columns are added. None is changed or removed while a program uses it | First, as a step of its own (U3) | Copies for reading. `payment_checks` can later be divided by month (P23) |
 
