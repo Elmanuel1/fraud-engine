@@ -1,0 +1,10 @@
+.venv*/
+.idea/
+__pycache__/
+*.pyc
+.DS_Store
+# Made by fraudsim
+/data/
+/engine-go/build/
+# The LadybugDB library, 0.22.3
+/engine-go/lib/
