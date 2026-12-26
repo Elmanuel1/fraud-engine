@@ -34,7 +34,7 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U17 | The bank can look up the decision on one payment, so the engine will save every decision, in `payment_checks` (U20). | "Yes, add it" |
 | U18 | The engine's folders and names say what role the code has: `controller`, `service`, `repository`, `logic` and `model`. There are six services, and checking a payment is separate from recording one. See [The folders](plan.md#the-folders). | "I don't even know which classes are repositories", "logic and types are different things", "decision service and payment are not the same thing", then "yes" to the six services |
 | U18 | A signal that cannot be found is `null`, which means "not known". It is neither good nor bad. | "Can you support null for anyone that we cannot find the this thing, the signals?" |
-| U19 | A safety limit keeps a wrong setting from stopping most payments, and new settings can be tried on past payments before approval. Both are Monzo's ideas: it [limits actions](https://monzo.com/blog/build-a-reactive-fraud-prevention-platform) and tests controls on past data. | "Yes, add both" |
+| U19 | A safety limit keeps a wrong setting from stopping most payments, and new settings can be tried on past payments before approval. For some settings the trial is required (U33). Both are Monzo's ideas: it [limits actions](https://monzo.com/blog/build-a-reactive-fraud-prevention-platform) and tests controls on past data. | "Yes, add both" |
 | U20 | The [training module](training.md): it runs about every 3 days or when somebody asks. Three new tables, `payment_checks`, `fact_lists` and `training_runs`, and a database user for the trainer. Each task still needs a go-ahead. | "Approve the plan" (2026-12-25) |
 | U21 | A new model runs side by side with the current one on live payments before it goes live, instead of deciding on a small share of them. | "side by side" (2026-12-25) |
 | U22 | Every decision by a person is sent to an address that ends in `/decisions`: on a trained model, a paused payment, a draft of settings and a webhook. Each is a `POST`, as `/reviews/{account_id}/verdicts` is. | "/decisions" and "Rename them too" (2026-12-25) |
@@ -48,6 +48,7 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U30 | The choices about training are shown when a bank first sets up the engine, with starting values filled in. The bank can skip them and set them later. | "when you set up for the first time, right, it shows you ways to configure your applications", "You can set it later" (2026-12-25) |
 | U31 | Training is one foundation for any kind of model, also one trained on GPUs. The process is the same, and each use plugs in its own work. Fraud is the first use. | "I want the components in a way that I can reuse. If I don't want to do fraud, for example, I can reuse it to do something else", "I need them to have the same foundation because the process is the same, but you can then extend it based on what you want" (2026-12-25) |
 | U32 | Each part can be extended, deployed and scaled on its own. | "Make sure that each part is extensible and deployable, scalable" (2026-12-25) |
+| U33 | The database holds the settings, and the engine keeps a copy in memory. A change that affects the model or how good its decisions are goes live only after it was tested in a run. | "hold only settings and the model in memory", "settings that affect the model generation or quality only get promoted after tested in a run" (2026-12-25) |
 
 ## Who calls the engine
 
@@ -87,7 +88,7 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C6 | The model is a plain JSON file, not a pickle. | Opening a pickle can run code, and Go cannot read one. ONNX needs C libraries in Go. |
 | C7 | The engine does not start with a missing or broken model file, or one that needs a fact the engine cannot make. With no `FRAUD_MODEL_FILE`, it uses the rules alone, as Python does. | A silent fall back to rules would hide that the model is off. |
 | C8 | A settings change that takes away a fact the model reads is not applied. The engine keeps the earlier settings and logs an `ERROR`. Other changes the model has not learned with log a `WARN`: train again. | A person must act on the first; the second still works. |
-| C9 | When the database cannot be reached, `FraudService.Check` returns an error and the payment must not go. | The same rule holds for the graph today. |
+| C9 | When the database cannot be reached, the engine gives an error instead of a decision, and the payment must not go. | Without the database the engine does not know that Bola was reported this morning, and would let Ada's payment to Bola go. The settings in memory do not help with that. The same rule holds for the graph today. |
 | C10 | Closing a review needs a name and a reason, as for paused payments. | The answer decides what happens to an account, so it must say who gave it. |
 | C11 | An account can be added to by one server at a time, with a database lock held until the transaction ends. | Two payments to Bola on two servers could each miss the other's sign. |
 | C12 | Two new settings: `payment_history.most_payments = 1_000` for each direction, and `country.time_zone = "Africa/Lagos"`. | The first bounds the reads for a busy account. The second gives the hour of day the model learned from. |
@@ -104,6 +105,7 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C23 | An engine saves one payment at a time for each payer, and a payment waits for its turn without a database connection. | A company that pays 3,000 salaries could otherwise use up every connection and stop everybody's checks. |
 | C24 | After each write to the graph, the engine asks again whether this payment was reported. Reports of other payments do not count. | A report could come in between, and the write would tie the victim to the fraudster again. |
 | C25 | The proof plays several copies of a recorded bank through one engine at the same time. | The right answers are known, and the copies save and check payments at once, as a bank does. |
+| C26 | For U33, a draft that changes what the model reads, how sure it must be or which score stops a payment is tested in a [trial on past payments](services.md#the-trial-on-past-payments). Settings about training are tested by the training run that uses them. | Both runs are planned already, so nothing new is built. A trial shows what the draft does with the model in use, and that is what would go live. |
 
 ## Industry practice
 

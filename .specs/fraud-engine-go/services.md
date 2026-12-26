@@ -67,7 +67,19 @@ Before the second person approves new settings, they can see what those settings
 2. `GET /settings-versions/{version_id}/trials/{trial_id}` gives the result: payments checked, how many more and fewer would be stopped, and how many of those were reported as fraud.
 3. It runs the same engine code with a memory of its own, over everything saved that can change a decision, in the order it came: customers, payments, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. It changes nothing live and never runs on the copies that answer payments.
 4. The memory at the start of the period is built the same way, from what was saved before it. Those earlier payments are recorded but not counted in the result.
-5. It is not required. The approval page says when there was no trial, so an urgent change is still possible.
+5. It uses the model in use, because that is what the new settings would work with.
+6. A draft that affects the model or its results cannot be approved without a finished trial (U33). The engine refuses it, so no app can skip this. The second person still reads the result and decides.
+
+| The draft changes | Example | Tested by |
+|---|---|---|
+| What the model reads: every section except `decisions`, `learned_model`, `second_opinion` and `training` | How soon money must leave to count as passed on | A trial, required |
+| How sure the model must be, and which score stops a payment: `learned_model` and `decisions` | Stop at 55% | A trial, required |
+| `training` | Months to learn from | The next training run. Its model goes live only if it is better, so the draft needs no trial |
+| `second_opinion` | Days of history shown | Nothing. Only the Python version uses it, and no decision of this engine reads it |
+
+- If another model goes live after the trial, the draft needs a new trial.
+- **When it is urgent**, one person goes back to an earlier version at once. It was in use before, so it needs no trial. A new change has to wait for its trial.
+- A bank without a model follows the same table, because the facts it saves are what its first model learns from.
 
 ## Tasks
 
@@ -77,10 +89,10 @@ Before the second person approves new settings, they can see what those settings
 | 10 | **The engine as a private service**, with its health check, metrics and the clock that cancels late paused payments | It starts, stops without losing a payment, and refuses a caller it does not know |
 | 11 | **Payments API, fast path**, with [values that are not known](api-formats.md#values-that-are-not-known). The engine has no "not known" for a balance today: it would read it as zero and warn that the payment empties the account | A slow or missing engine never lets a payment go. Repeats are safe. A missing balance or phone gives no warning sign of its own |
 | 12 | **Payments API, batch path** | A large batch leaves the fast path's speed unchanged. A restart halfway loses no payment |
-| 13 | **Staff API** | It cannot ask for a decision. An answer covers only the signs the person saw |
+| 13 | **Staff API** | It cannot ask for a decision. An answer covers only the signs the person saw. Until task 16 is live, a draft that affects the model or its results is refused |
 | 14 | **Challenges and the Customer API**, from [the decisions](decisions.md#challenges) | It cannot release a payment. Each kind of fraud gets its own challenge |
 | 15 | **The safety limit** | A setting that would stop everything lets ordinary payments go, still stops those with strong evidence, and raises the alarm |
-| 16 | **The trial on past payments** | With the settings in use, the trial gives the same decisions as were saved. Live payments are not slower |
+| 16 | **The trial on past payments** | With the settings in use, the trial gives the same decisions as were saved. Live payments are not slower. A draft that affects the model or its results is refused without a trial, and after a change of model |
 
 The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13.
 
@@ -96,4 +108,5 @@ Each task is planned in detail just before it is built, because the tasks before
 | How the bank's systems prove who they are: a key, or a certificate as well | 11 |
 | Where the challenge and its answer are saved | 14 |
 | Tables for webhooks and for the messages still to be sent | 11 to 13 |
-| Where the result of a trial is saved | 16 |
+| Where the result of a trial is saved, with the model it used | 16 |
+| How many days a required trial must cover | 16 |

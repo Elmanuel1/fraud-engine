@@ -304,7 +304,7 @@ For example, Ngozi asks for a run each week, and Chidi approves the new schedule
 
 - A run keeps the settings it started with, also after a restart. A change counts from the next run. `goes_live` counts at once.
 - Side by side can be shortened to one day, but not switched off (U21).
-- These settings change no decision, so a change asks nobody to train again.
+- These settings change no decision, so a change asks nobody to train again and needs no trial. The next run tests them: its model goes live only if it is better (U33).
 - Both screens, first-time setup and settings, belong to the staff app, which is not in this repository. The engine gives them the values, the limits and the calls.
 - The starting values are tried on the practice banks in tasks 19 and 21.
 

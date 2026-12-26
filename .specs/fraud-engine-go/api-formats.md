@@ -279,12 +279,6 @@ While it is being checked, `status` is `checking` and `results` has those that a
 { "changes": { "decisions": { "hold_at": 55 } }, "by": "Ngozi", "reason": "more tricks this month" }
 ```
 
-`POST /settings-versions/12/decisions`, by a second person
-
-```json
-{ "decision": "approve", "by": "Chidi", "reason": "agreed" }
-```
-
 `GET /settings-versions/12/trials/3`
 
 ```json
@@ -296,6 +290,12 @@ While it is being checked, `status` is `checking` and `results` has those that a
   "stopped_more": { "payments": 40, "reported_as_fraud": 3 },
   "stopped_fewer": { "payments": 5, "reported_as_fraud": 0 }
 }
+```
+
+`POST /settings-versions/12/decisions`, by a second person
+
+```json
+{ "decision": "approve", "by": "Chidi", "reason": "agreed" }
 ```
 
 ## Customer API, for the servers behind the customer apps
@@ -425,7 +425,7 @@ These follow [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) for HTTP, [RFC 9
 | `403` | The call belongs to another API | |
 | `404` | There is no such address or thing | |
 | `405` | The address exists, but not with this method | `Allow` |
-| `409` | The same id was used with other details, or the challenge was answered before with other answers | |
+| `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial | |
 | `413` | The batch is larger than the setting allows | |
 | `415` | The body is not `application/json` | |
 | `503` | The engine cannot decide now | `Retry-After` |

@@ -14,6 +14,8 @@ Most of the engine is ready: what it remembers is in PostgreSQL, which already k
 
 No new table, column, right or setting is needed.
 
+**What is in memory.** Only the settings and the model (M1), as a copy. The settings themselves are in the database. Each payment reads the id of the live settings there, and the engine loads them again only when the id is new. A restart loses nothing. Which settings may go live, and after which test, is decided before that, in [services.md](services.md#the-trial-on-past-payments).
+
 ## Order
 
 | Pull request | What changes for the bank when it is live | Size, in points | Needs |
@@ -191,7 +193,7 @@ Simpler and larger options that were compared:
 | Reliability | FIXED. The busy payer was not in the task and is now 9c |
 | Reuse | PASS. `Connects` and `ForgetPass` exist. The proof extends `decisioncheck` |
 | Dependency documents | PASS. Every row has a page or a test |
-| Earlier conversations | PASS. The transcript of the session that made the training plan and this one, `c0d10cbc`, was read for the user's statements. "Make sure that each part is extensible and deployable, scalable" (U32) is the one about this task: more engines can be started, and nothing in memory is shared. The four read for [plan.md](plan.md#audit-of-this-plan) hold none that is missing here |
+| Earlier conversations | PASS. The transcript of the session that made the training plan and this one, `c0d10cbc`, was read for the user's statements. "Make sure that each part is extensible and deployable, scalable" (U32) and "hold only settings and the model in memory" (U33) are the ones about this task: more engines can be started, and nothing in memory is shared. The four read for [plan.md](plan.md#audit-of-this-plan) hold none that is missing here |
 | Writing rules | PASS |
 
 Not run: no Go test, race detector or speed measurement of the engine. The graph library was tried in a small program of its own.

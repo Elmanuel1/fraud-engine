@@ -17,7 +17,7 @@ Terms are in [decisions.md](decisions.md#terms). The percentages are settings; t
 | M1 | The engine shall keep customers, events, payments, signs, reviews and doubted payments in PostgreSQL, and hold only settings and the model in memory. | 3 to 5 |
 | M2 | When the engine restarts halfway through a bank's payments, the engine shall give the same decisions as one that did not restart. | 5 |
 | M3 | When a payment, a fraud report, an event, a phone, a watchlist entry or a customer is sent again with the same details, the engine shall change nothing. | 3, 4 |
-| M4 | If the database cannot be reached, then the engine shall return an error from `FraudService.Check`. | 3 |
+| M4 | If the database cannot be reached while a payment is checked, then the engine shall return an error instead of a decision, so that the payment does not go. | 3 |
 | M5 | If writing to the graph fails after a payment was saved, then the engine shall complete the graph from the saved payment when `PaymentService.Record` is called again. | 3, 4 |
 | M6 | When two servers add a sign to one account at the same time, the engine shall count both signs. | 4 |
 | M7 | The engine's database user shall be unable to delete rows, change tables, or update any column other than those named in the plan. | 2 |
@@ -38,6 +38,16 @@ Planned in [many-payments-plan.md](many-payments-plan.md).
 | M15 | While payments by one payer wait to be saved, they shall together hold at most one database connection of each engine. | 9c |
 | M16 | When the same payment is saved twice at the same time, both calls shall go by what was saved. | 9c |
 | M17 | If a payment is reported while the engine connects its accounts in the graph, then the engine shall leave no connection, unless the payer is a suspect. | 9c |
+
+## Putting settings in use
+
+The reasons are U33 and C26 in [decisions.md](decisions.md). The settings meant here are listed in [services.md](services.md#the-trial-on-past-payments).
+
+| ID | Requirement | Task |
+|---|---|---|
+| P1 | If a draft changes a setting that affects the model or its results, and has no finished trial with the model in use, then the engine shall refuse to approve it. | 16 |
+| P2 | While task 16 is not built, the engine shall refuse to approve a draft that changes a setting that affects the model or its results. | 13 |
+| P3 | When a person goes back to an earlier version of the settings, the engine shall use it without a new trial. | 13 |
 
 ## The model
 
@@ -85,9 +95,9 @@ Planned in [many-payments-plan.md](many-payments-plan.md).
 | Pattern | IDs |
 |---|---|
 | Always | M1, M7, M12, L1, L2, L5, D8, T1, T2, S1, S2 |
-| While | M13, M15, S3 |
-| When | M2, M3, M6, M8, M10, M11, M14, M16, L7, D1 to D7 |
-| If, then | M4, M5, M9, M17, L3, L6, T3 |
+| While | M13, M15, P2, S3 |
+| When | M2, M3, M6, M8, M10, M11, M14, M16, P3, L7, D1 to D7 |
+| If, then | M4, M5, M9, M17, P1, L3, L6, T3 |
 | Where | L4 |
 
 ## Build order
