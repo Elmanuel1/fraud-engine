@@ -104,10 +104,11 @@ The new step `settle` asks it, and makes the graph match the answer:
 1. Yes: it connects them. No: it cuts them apart, unless Ada is a suspect herself. Then it leaves the graph as it is, as today.
 2. It asks again. If the answer has changed, it starts again with the new one. So it ends as soon as nothing new comes in.
 
-- `Record` calls `settle` for a payment that passed money on, once it is saved, and at every repeat.
+- `Record` calls `settle` for a payment that passed money on, and at every repeat. When this call has just saved the payment itself, it connects the two first, as today, and `settle` starts at step 2. Otherwise a suspect could stay unconnected by reporting the payment before the first question.
 - `Reported` calls it after the report is saved, in place of its own cut. It still cuts the phone as today.
 - No lock is needed. Payments and reports are saved before the graph is changed, and whoever changes the graph asks again afterwards.
-- When a step fails, the call gives an error, and a repeat settles it.
+- When a step fails, the call gives an error, and a repeat settles it. As today, a repeat does not connect a suspect whose payment was reported in the meantime.
+- `Connections.ClearVictim` stays for `cmd/graphcheck`, which uses it without a database.
 
 In the order a bank sends things, this gives what the engine gives today. Ada reports TXN7, and later passes money on to Bola with TXN9: they are connected. What changes is only what happens when calls cross, fail or are repeated.
 
@@ -123,6 +124,7 @@ Tests:
 - A cancelled payment leaves the queue, and the next one goes on (M15).
 - Two engines get the same payment, and both find it unsaved before either saves. It is saved once. The engine that lost had worked out another answer, and goes by the saved one (M16).
 - A graph made for the test lets a report through just before a connection is written, for a first call and for a repeat. The report is about the same payment, or about another one between the two. No connection is left (M17). A suspect stays connected.
+- A suspect passes money on, and reports the payment after it is saved and before the graph is changed. The two accounts are connected.
 - The same graph lets TXN9 through just before a cut. Ada and Bola are connected at the end.
 - After a report of TXN7, TXN9 connects them. TXN7 and its report are then sent again, and they stay connected (M3). After TXN10 is made and reported too, no repeat connects them (M17).
 - A payment and a report of an earlier one have the same second. The payment connects them, as today.
