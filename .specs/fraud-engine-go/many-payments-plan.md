@@ -62,10 +62,10 @@ type inUse struct {
 - `follow(ctx)` returns the version for this payment. `Check`, `CheckWithFacts` and `Record` call it once, before anything else is read, and use nothing else until they end. The other calls take `current`, without a read, as today.
 - `warningSigns`, `Connections` and `factFinder` are made with their version, and their field `now` becomes a `*version`. Their code stays as it is. `NewConnections` makes a version without a model, for a replay that asks only the graph.
 - The private steps of `FraudService` and `PaymentService` move to a small type for one payment, whose `now` is also a `*version`. The services themselves keep the `*inUse`.
-- When the id of the live settings has changed, the first payment that sees the new id loads the settings and stores the new version. Others that see the same id wait for that one load and take its result, so approved settings count from the next payment. `singleflight` of Go's own `x/sync` does this. The engine already has the module, through pgx.
-- A payment that is cancelled stops waiting. The load itself goes on for the others.
+- When the id of the live settings has changed, the first payment that sees the new id loads the settings and stores the new version. Others that see the same id wait for that one load and take its result, so approved settings count from the next payment. `singleflight` of Go's own `x/sync` does this. The engine already has the module, through pgx. The load first looks at `current` again. When another load has just stored this id, it returns that version and reads nothing.
+- A payment that is cancelled stops waiting. The load itself goes on for the others, for two seconds at most. The limit is fixed in the code. After it, the load counts as failed.
 - Settings that do not fit the model are refused as today (L6). The stored version then has the new id and the earlier settings, so the `ERROR` is logged once.
-- When the settings cannot be read, the payments that waited for that load all go on with the current version, with one `WARN`. The next payment tries again. So settings that nobody can read never make payments queue one behind the other.
+- When the settings cannot be read, or not in time, the payments that waited for that load all go on with the current version, with one `WARN`. The next payment tries again. So settings that nobody can read never make payments queue one behind the other.
 - Task 23 changes the model in the same way: a new version, stored in one step.
 
 | Statement | Change |
@@ -78,7 +78,7 @@ Tests, with the race detector on:
 - While payments are checked in parallel, the settings go back and forth between two versions. Every decision has the action that belongs to the settings it names (M13).
 - A payment that must wait for a person is saved with the same settings version as its decision (M13).
 - A payment that starts after an approval uses the new settings, also when 20 start together. The settings are read once.
-- 20 payments start together while the settings cannot be read. All end with the earlier settings, after one attempt. A cancelled one stops waiting at once.
+- 20 payments start together while the settings cannot be read. All end with the earlier settings, after one attempt. A cancelled one stops waiting at once. The same holds for a load that never answers: all go on after its time limit.
 - Settings that take away a fact the model reads are refused once, with one `ERROR`, by 20 payments together (L6).
 
 ## Pull request 9c: saving payments at once
@@ -89,12 +89,14 @@ Files: `internal/repository/payments.go`, `internal/service/{payments,reports,se
 
 **The same payment twice at once.** The bank sends TXN7 to one engine, and again to another before the first call has ended. Both find it unsaved. The second one saves nothing, and then reads what was saved instead of going by its own answer. On one engine, the turn already prevents this.
 
-**A report while the payment is being connected.** The engine has read that TXN7 is not reported, and is about to connect Ada to Bola in the graph. Now Ada reports TXN7, and the report cuts her loose. Then the connection is written, and ties her to Bola again. So `Record` asks once more after each write to the graph. If a report came in between, it does what the report does: it cuts Ada loose, unless she is a suspect herself. When that fails, the call gives an error, and the bank repeats it. A repeat that finds its payment passed on and reported cuts her loose too, so `Connects` says which of the two it found.
+**A report while the payment is being connected.** The engine has read that TXN7 is not reported, and is about to connect Ada to Bola in the graph. Now Ada reports TXN7, and the report cuts her loose. Then the connection is written, and ties her to Bola again. So after each write to the graph, `Record` asks whether TXN7 itself was reported. If it was, it does what the report does: it cuts Ada loose, unless she is a suspect herself. When that fails, the call gives an error, and the bank repeats it. A repeat that finds its own payment reported cuts her loose too, as a second report does today.
+
+Only a report of the same payment counts here. Ada may have reported an earlier payment to Bola, and later pass money on to Bola with TXN9. TXN9 connects them, as today, and no decision changes.
 
 | Statement | Change |
 |---|---|
-| `Connects`, whether a saved payment belongs in the graph | Gives "passed on" and "reported" as two answers instead of one. Read once more when a second call lost to the first, and once more after each write to the graph. About 1 payment in 100 writes to it (C17) |
-| The reads of `Connections.Suspicious` and `Sender`, then `ForgetPass` and `ForgetPhone` in the graph | Also by a call that finds a report after its write. They are the steps of `clearVictim`, as the report runs them |
+| `Connects`, whether a saved payment belongs in the graph | Also says whether this payment itself was reported, from the rows it reads already. Read once more when a second call lost to the first, and once more after each write to the graph. About 1 payment in 100 writes to it (C17) |
+| The reads of `Connections.Suspicious` and `Sender`, then `ForgetPass` and `ForgetPhone` in the graph | Also by a call that finds its own payment reported, after its write or at the start of a repeat. They are the steps of `clearVictim`, as the report runs them |
 
 Tests:
 
@@ -102,6 +104,7 @@ Tests:
 - A cancelled payment leaves the queue, and the next one goes on (M15).
 - Two engines get the same payment, and both find it unsaved before either saves. It is saved once. The engine that lost had worked out another answer, and goes by the saved one (M16).
 - A graph made for the test lets a report through just before a connection is written, for a first call and for a repeat. No connection is left (M17). A suspect stays connected.
+- Ada reports TXN7, and later passes money on to Bola with TXN9. TXN9 connects them. All 14 recorded banks give the same decisions.
 - Cutting Ada loose fails at the graph. The call gives an error, and the repeat cuts her loose (M17).
 
 ## Pull request 9d: the proof and the speed
