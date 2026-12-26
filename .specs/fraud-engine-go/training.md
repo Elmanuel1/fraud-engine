@@ -95,9 +95,9 @@ Each part can be extended, deployed and scaled without the others (U32).
 1. Take the waiting run. A database rule allows one active run at a time, also with two trainers.
 2. Save the settings the run starts with. Then check the data, in this order. No model was trained yet and there are fewer than 1,000 frauds: skipped. No fraud at all was reported in the last 30 days, so reports have stopped arriving, or a fact is missing or is not a number: failed. A scheduled run with fewer than 20 new frauds: skipped.
 3. Split by time. Payments made 30 to 44 days ago are the test. The model learns only from payments before them.
-4. Save which examples it learns from. Then train with `train.py`, giving it the examples in the order of their ids.
+4. Save which examples it learns from, and the version of the code. Then train with `train.py`, giving it the examples in the order of their ids.
 5. Compare. Go gives every fraud of the test days, and at most 700,000 honest payments, to both models and applies the same decision rules as the engine, starting from the saved rules' decision. The current model is the live run's, or else the one in `FRAUD_MODEL_FILE`, which the trainer is given too. With neither, the rules' decision itself takes its place.
-6. Save the model, its numbers and the version of the code. If somebody went back to another model since step 1, compare again with that one first. The result is `SIDE_BY_SIDE` or `NOT_BETTER`.
+6. Save the model and its numbers. If somebody went back to another model since step 1, compare again with that one first. The result is `SIDE_BY_SIDE` or `NOT_BETTER`.
 7. After 7 days side by side, the run is `READY`. A person can use it, or it goes live by itself.
 
 A new model is **better** when the payments it gets right and the current one gets wrong clearly outnumber the opposite. This is counted separately for fraud and for honest payments: better in one, and not worse in the other. "Clearly" means a difference larger than twice the square root of the payments on which they disagree. So a model goes further only when there is something to gain.
@@ -199,7 +199,7 @@ CREATE TABLE training_runs (              -- each run, and the model it made
   learned_until timestamptz,              -- the last day it learned from. Empty until the examples are picked
   learned_from  jsonb,                    -- what it learned from. For fraud: the ids of the saved decisions, as fraud and as honest
   code_version  text,                     -- the commit of the trainer
-  numbers       jsonb,                    -- the run's settings, its job, examples used and left out, the comparison, each day side by side
+  numbers       jsonb,                    -- the run's settings, its failures and failed trainings, examples used and left out, the comparison, each day side by side
   problem       text,                     -- why it was skipped or failed
   model         text,                     -- for fraud the JSON file, about 6 MB. Empty on a LIVE row: what the bank started with
   decided_by    text,                     -- a person, or SETTING when it goes live by itself

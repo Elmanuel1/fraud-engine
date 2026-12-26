@@ -23,7 +23,7 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 | 21b The foundation | Nothing | 4 | 17, 21a |
 | 21c The fraud trainer | Nothing. The bank starts it when 24 is live | 2 | 20, 21b |
 | 22 Side by side | Nothing, for the same reason | 3 | 21c |
-| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 21b |
+| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 21c |
 | 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21c, 22, 23 |
 
 The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.
@@ -35,7 +35,7 @@ The size compares the pull requests with each other, and 4 is the most one may h
 | Interface | What it gives |
 |---|---|
 | `Use` | The examples and whether there are enough. The training program. The text to save, made from the folder the program left. The comparison. From 22, a day side by side. From 23, whether a model can be loaded |
-| `Place` | Start a job. Its state: going on, done with its folder, failed with a reason, or not known. Stop it |
+| `Place` | Start a job. Its state: going on, done with its folder, failed with a reason, or not known, which means that the place has no such job. Stop it |
 | `Runs` | The database |
 | `Settings` | The foundation's three settings, and the use's own |
 
@@ -166,30 +166,38 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 |---|---|
 | Is a run due, by the days between runs | `SELECT` the newest runs, and the settings in use |
 | Add a scheduled run | `INSERT ... ON CONFLICT DO NOTHING`, on `one_active_run` |
-| Take a `WAITING` run, or a `RUNNING` one that is silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with the next attempt number, in one transaction. The first time, it also saves the settings in use in `numbers`. Later steps read them from there |
+| Take a `WAITING` run, or a `RUNNING` one that is silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with the next attempt number and `alive_at` set to now, in one transaction. The first time, it also saves the settings in use in `numbers`. Later steps read them from there |
 | What the last run that trained learned from, and the live model | `SELECT learned_from` of the newest run with a model that is not a `ROLLBACK`. `SELECT model` of the live run |
-| Save the examples, before the training starts | `UPDATE learned_from` and `learned_until`, and the days of the test in `numbers`. A run that already has them keeps them, so nothing is picked twice |
+| Save the examples, before the training starts | `UPDATE learned_from`, `learned_until` and `code_version`, and the days of the test in `numbers`. A run that already has them keeps them, so nothing is picked twice |
 | Sign of life, each minute | `UPDATE alive_at` |
-| An attempt fails | `UPDATE` to `WAITING` with the reason and one more failure in `numbers`. On the third failure, the place first stops the job, and then the run becomes `FAILED` |
+| Too few frauds, or wrong data | `UPDATE` to `SKIPPED` or `FAILED` with the reason, at once |
+| An attempt fails | `UPDATE` to `WAITING` with the reason and one more failure in `numbers`, or to `FAILED` on the third failure. When it was the training that failed, also one more failed training. Before this, the place stops the job, if it is still going on |
 | Told to stop | `UPDATE` to `WAITING`. It is not a failure |
 | Finish | In one transaction: `SELECT` its own run `FOR UPDATE`. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
 **Late trainers.** From the sign of life on, and when it saves the examples, each statement changes the run only while it is still `RUNNING` with the trainer's own attempt number. That number only goes up. A trainer that changes no row stops working on the run.
 
-**What counts as a failure.** The training or a later step fails. Or the trainer was silent, and the place says that the job is not going on. When the job is still going on, the next trainer follows it, and nothing is counted.
+**What counts as a failure.** Any step fails, also picking the examples when the copy of the database cannot be reached. A trainer that takes over a silent one asks the place first:
 
-**The job's name** is the run's id and the number of trainings that failed, which is in `numbers`. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
+| The place says | What the trainer does |
+|---|---|
+| Going on | Follows the job. Nothing is counted |
+| Done | Goes on from the job's folder. Counts one failure, because a later step may have stopped the trainer before |
+| Failed, or not known | Counts one failure, and one failed training if the examples were already saved |
+| No answer | Asks again each minute, and counts nothing. After a day the run is `FAILED`, and the reason names the job, so that a person can stop it |
+
+**The job's name** is the run's id and the number of failed trainings, which is in `numbers`. A failure of another step does not change the name, so a finished training is not done again while the place still has its folder. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
 
 **The training program** gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason.
 
 Tests, with two made-up uses and no fraud part in the program (R31): loans, trained on this machine, and a large model that trains in a made-up other place, is judged by a score and is saved as an address.
 
-- It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run.
+- It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run, also when the second looks right after the first took it. A trainer that crashes in its first minute does not block the run.
 - Told to stop, it gives its run back, and three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
 - The next trainer follows a training in the other place and starts no second one, also when three trainers went silent meanwhile (R33). The run keeps the examples it started with, also when a new answer arrived in between.
-- A training that failed in the other place gets a new job. After the third failure, no job is left running.
+- A training that failed in the other place gets a new job. No job is left running after a failure. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
-- A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders are gone after success and after failure.
+- A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders stay until the run ends, and are then gone, after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).
 - A wrong password and a wrong certificate are each counted. Five of the trainer's [signals](training.md#signals) have the right value after a run that failed, was skipped and is ready.
 
