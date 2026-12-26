@@ -223,13 +223,16 @@ The ids are the rows of the security checklist.
 |---|---|
 | Connections (T1 to T6, T8, P3) | PASS, as above |
 | Secrets (A1 to A3) | PASS. Only in environment variables, and never in a log line |
-| Least privilege (A7) | A database user of its own. It reads named columns only of the tables with people's answers and types. It cannot put a model live, change a decided run, or delete. The engine puts models live |
-| Injection (I2, I3) | Every value is a bound parameter. `train.py` is started with a list of arguments and no shell |
-| Unsafe files (I4) | The model is JSON, and the loader checks it as today. No pickle is written or read |
-| Two people | A second person approves every new value of the training settings, also of the schedule and of `goes_live`. One person can go back to an earlier approved version, as today. Using a model takes one person or none, as the bank chose |
-| Personal data (PII5) | The examples hold numbers only: no name, BVN or account number. The temporary folder can be read only by the trainer, and is emptied when a run ends |
-| Logs (L2, L4, PII3) | Ids and counts only. The list of facts of a payment is not logged |
-| Libraries (D1, D2) | Versions are fixed in `go.mod` and `requirements.txt` |
+| Least privilege (A7) | PASS. A database user of its own. It reads named columns only of the tables with people's answers and types. It cannot put a model live, change a decided run, or delete. The engine puts models live |
+| Injection (I2, I3) | PASS. Every value is a bound parameter. `train.py` is started with a list of arguments and no shell |
+| Unsafe files (I4) | PASS. The model is JSON, and the loader checks it as today. No pickle is written or read |
+| Two people | PASS. A second person approves every new value of the training settings, also of the schedule and of `goes_live`. One person can go back to an earlier approved version, as today. Using a model takes one person or none, as the bank chose |
+| Personal data (PII5) | PASS. The examples hold numbers only: no name, BVN or account number. The temporary folder can be read only by the trainer, and is emptied when a run ends |
+| Logs (L2, L4, PII3) | PASS. Ids and counts only. The list of facts of a payment is not logged |
+| Libraries (D1, D2) | PASS. Versions are fixed in `go.mod` and `requirements.txt` |
+| How long records stay (PII7) | Not met for now, as for every other table: nothing is deleted ([C5](decisions.md)) |
+| Encryption of the disk (P1) | Not applicable here: the bank runs the database |
+| Uploads and outside addresses (F1 to F12, O1 to O6) | Not applicable: none |
 
 ## Reliability checks
 

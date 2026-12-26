@@ -66,7 +66,7 @@ A new model is **better** when the payments it gets right and the current one ge
 
 **One new model at a time.** No other run starts while a model is side by side or ready. The next one starts on the first day of the schedule after that. Chidi can refuse a model before its 7 days are over, which makes room for the next.
 
-**Groups.** A model can be better overall and worse for students. The page of a run shows the comparison for each customer type, and for each way the fraud was known: reported, passed on by a mule, or refused by staff. It marks a group that got clearly worse, by the same rule. The mark stops nothing (U27). The saved data does not say whether a reported fraud was a scam or a stolen account, so the page cannot split by that.
+**Groups.** A model can be better overall and worse for students. The page of a run shows the comparison for each customer type of the sender, and for each way the fraud was known: reported, passed on by a mule, or refused by staff. It marks a group that got clearly worse, by the same rule. The mark stops nothing (U27). The saved data does not say whether a reported fraud was a scam or a stolen account, so the page cannot split by that.
 
 The page also shows how many stopped payments the new model would let go, because the test has no answer for those.
 
