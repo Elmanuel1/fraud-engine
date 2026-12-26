@@ -68,7 +68,7 @@ Before the second person approves new settings, they can see what those settings
 3. It runs the same engine code with a memory of its own, over everything saved that can change a decision, in the order it came: customers, payments, events, uses of a phone, fraud reports, watchlist entries and the staff's answers. It changes nothing live and never runs on the copies that answer payments.
 4. The memory at the start of the period is built the same way, from what was saved before it. Those earlier payments are recorded but not counted in the result.
 5. It uses the model in use, because that is what the new settings would work with.
-6. A draft that affects the model or its results cannot be approved without a finished trial (U33). The one exception is a draft that goes back to our defaults. The engine refuses it, so no app can skip this. The second person still reads the result and decides.
+6. A draft that affects the model or its results cannot be approved without a finished trial (U33). The engine refuses it, so no app can skip this. The second person still reads the result and decides. The one exception is a draft that goes back to our defaults: it needs no trial, only the second person.
 
 The bank can change six sections today, and `training` is the seventh.
 
