@@ -1,6 +1,6 @@
 # The training module
 
-A design for the user to approve. Nothing here is built. It comes after tasks 10, 11 and 13 of [services.md](services.md).
+The user approved this design, its three tables and the trainer's database user on 2026-12-25 (U20). Nothing here is built. It comes after tasks 10, 11 and 13 of [services.md](services.md).
 
 The training module makes a new model from the bank's own payments, about every 3 days or when somebody presses "train now". It runs in the background as a separate program, so payments never wait for it. A new model is used only when it is clearly better and a person approves it.
 
@@ -88,7 +88,7 @@ Whoever pressed "train now" cannot approve that run's model. A scheduled run nee
 
 ## Three new tables
 
-These need the user's yes. `payment_checks` is the table already planned for saving every decision (U17), with the facts added. The statements below ran on PostgreSQL 17, and the rules in them refused a second active run, a second live model and an approval by the person who started the run.
+`payment_checks` is the table already planned for saving every decision (U17), with the facts added. The statements below ran on PostgreSQL 17, and the rules in them refused a second active run, a second live model and an approval by the person who started the run.
 
 ```sql
 CREATE TABLE fact_lists (                 -- the names of the facts, in order. A new row only when the list changes

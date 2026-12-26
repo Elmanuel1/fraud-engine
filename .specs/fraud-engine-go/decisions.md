@@ -35,6 +35,7 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U18 | The engine's folders and names say what role the code has: `controller`, `service`, `repository`, `logic` and `model`. There are six services, and checking a payment is separate from recording one. See [The folders](plan.md#the-folders). | "I don't even know which classes are repositories", "logic and types are different things", "decision service and payment are not the same thing", then "yes" to the six services |
 | U18 | A signal that cannot be found is `null`, which means "not known". It is neither good nor bad. | "Can you support null for anyone that we cannot find the this thing, the signals?" |
 | U19 | A safety limit keeps a wrong setting from stopping most payments, and new settings can be tried on past payments before approval. Both are Monzo's ideas: it [limits actions](https://monzo.com/blog/build-a-reactive-fraud-prevention-platform) and tests controls on past data. | "Yes, add both" |
+| U20 | The [training module](training.md): it runs about every 3 days or when somebody asks, and a person approves each new model. Three new tables, `payment_checks`, `fact_lists` and `training_runs`, and a database user for the trainer. Each task still needs a go-ahead. | "Approve the plan" (2026-12-25) |
 
 ## Who calls the engine
 
