@@ -1,6 +1,6 @@
 # 0003: A separate program trains, and the engine puts models live
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
 - Deciders: the user; written by Claude
 - Scope: `engine-go/`, `fraudengine/train.py` and the database
