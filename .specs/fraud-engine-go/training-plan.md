@@ -8,7 +8,7 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 
 1. Tasks 9 and 10: the engine takes many requests at once, and runs as a service.
 2. Tasks 17 and 18: the tables, then saving decisions and reports. They come before task 11, which reads saved decisions. From this day the bank collects the examples that training needs.
-3. Tasks 11 to 13: the Payments API and the Staff API.
+3. Tasks 11 to 13: the Bank API and the Staff API.
 4. Tasks 19 to 24, in the order below.
 
 | Pull request | What changes for the bank when it is live | Size, in points | Needs |

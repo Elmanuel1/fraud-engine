@@ -49,7 +49,7 @@ Three drawings, each closer than the one before, as in the [C4 model](https://c4
 
 **1. Overview: who uses the system**
 
-![Ada pays Bola. The bank's payment system asks the fraud system. Chidi uses the admin portal, which calls the fraud system. The system sends metrics to the bank's collector.](architecture/1-overview.svg)
+![Ada pays Bola. The bank's systems ask the fraud system. Chidi uses the admin portal, which calls the fraud system. The system sends metrics to the bank's collector.](architecture/1-overview.svg)
 
 **2. Programs: two uses of the same code**
 

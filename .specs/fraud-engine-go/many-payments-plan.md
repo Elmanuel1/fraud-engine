@@ -14,7 +14,7 @@ Most of the engine is ready: what it remembers is in PostgreSQL, which already k
 
 No new table, column, right or setting is needed.
 
-**What is in memory.** Only the settings and the model (M1), as a copy. The settings themselves are in the database. Each payment reads the id of the live settings there, and the engine loads them again only when the id is new. A restart loses nothing. Which settings may go live, and after which test, is decided before that, in [services.md](services.md#the-trial-on-past-payments).
+**What is in memory.** Only the settings and the model (M1), as a copy. The settings themselves are in the database. Each payment reads the id of the live settings there, and the engine loads them again only when the id is new. A restart loses nothing. Which settings may go live, and after which test, is decided before that, in [services.md](services.md#the-trial-of-new-settings).
 
 ## Order
 

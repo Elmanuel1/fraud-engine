@@ -24,7 +24,7 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U7 | Building starts only after the user approves the plan. | "Don't just write code. I need to know your plans first." |
 | U8 | The graph holds shared phones, shared owners and money passed on quickly. Every payment stays in PostgreSQL, with its chain length. | "Update the plan", in answer to this proposal |
 | U9 | The six tables in [plan.md](plan.md#the-six-tables) and the engine's rights on them: read and add in all six, correct a customer's type and birth date, and fill in the answer to a review. No right to delete. | "Approve them" |
-| U10 | The engine is one service with its own database, deployed apart from the apps. Three groups use it: the bank's payment system, the staff (the staff app) and the customers (any customer app: mobile, web or another). | "It's three set of people. The bank's payment system is one. The staff is another one." |
+| U10 | The engine is one service with its own database, deployed apart from the apps. Two groups use it: the bank's systems and the staff. Customers reach it only through their bank (U34). | "It's three set of people. The bank's payment system is one. The staff is another one.", then "it's the bank api too not customer api" (2026-12-26) |
 | U11 | The engine supports a challenge as an answer, chosen by the kind of fraud. See [Challenges](#challenges). | "let's also support challenge", then "Yes, like this" to the table below |
 | U12 | The API that receives a request is a separate part from the engine. | "the API path that receives the request should be different from the engine" |
 | U13 | The payments API has a fast path for one payment and a separate path for batches. | "Yes, two paths" |
@@ -49,6 +49,11 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U31 | Training is one foundation for any kind of model, also one trained on GPUs. The process is the same, and each use plugs in its own work. Fraud is the first use. | "I want the components in a way that I can reuse. If I don't want to do fraud, for example, I can reuse it to do something else", "I need them to have the same foundation because the process is the same, but you can then extend it based on what you want" (2026-12-25) |
 | U32 | Each part can be extended, deployed and scaled on its own. | "Make sure that each part is extensible and deployable, scalable" (2026-12-25) |
 | U33 | The database holds the settings, and the engine keeps a copy in memory. A change that affects the model or how good its decisions are goes live only after it was tested in a run. | "hold only settings and the model in memory", "settings that affect the model generation or quality only get promoted after tested in a run" (2026-12-25) |
+| U34 | One Bank API takes every call from the bank's systems, also the challenges. It answers yes, no or challenge. For a fourth answer, wait, see C29. | "it's the bank api too not customer api", "Yes, no and challenge" (2026-12-26) |
+| U35 | The webhook sender is a program of its own. | "Webhooks has to be a seperate component since it sends outside" (2026-12-26) |
+| U36 | Each job runs on its own, so it never takes processor or memory from live payments. | "Jobs should be standalone so not to contend with resources" (2026-12-26) |
+| U37 | A trial is the engine running settings that are not in use yet, on a snapshot of the bank's data. | "Settings trial is basically engine with an unprompted version", "Memory is a snapshot" (2026-12-26) |
+| U38 | A draft that needs a trial also runs beside live payments, without deciding, before a second person approves it. | "Yes" to this proposal (2026-12-26) |
 
 ## Who calls the engine
 
@@ -56,9 +61,9 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 |---|---|
 | The bank's payment system | Asks about a payment before the money leaves, and says when it went through |
 | The staff app's server | Reads warning signs, answers reviews, decides on paused payments, changes and approves settings |
-| The servers behind the customer apps: mobile, web or another | Shows the challenge, sends the answer back, and reports events such as a password reset |
+| The servers behind the bank's customer apps: mobile, web or another | Shows the challenge, sends the answer back, and reports events such as a password reset |
 
-These callers reach the engine through APIs, described in [services.md](services.md). A phone or a browser never calls them itself. Each caller can use only its own part. The servers of the apps keep what their screens need, such as names and notes, in their own databases, and match it by payment id.
+The first and the third use the Bank API, and the staff app's server uses the Staff API, both described in [services.md](services.md). A phone or a browser never calls them itself. Each caller can use only its own calls. The servers of the apps keep what their screens need, such as names and notes, in their own databases, and match it by payment id.
 
 ## Challenges
 
@@ -98,21 +103,28 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C16 | For the practice banks, choosing which payments to train on, and their labels, stay in `train.py`. For a bank's own payments, the trainer does both in Go (TR15 in [training.md](training.md#decided-by-claude-open-to-veto)). | U1: Python trains. |
 | C17 | The graph has no connection for an ordinary payment. | No query reads one, and `payments` answers who paid whom. On the simulated bank, 2,955 of 301,646 payments pass money on, so the graph gets about 1 payment in 100. |
 | C18 | Four new settings under `money_chain`: `within_hours = 72`, `least_percent = 50`, `most_percent = 105`, `most_payments = 200`. The model reads three facts from the chain. | These are the values tested. See [the measurements](dependencies.md#do-chains-loops-and-groups-catch-more-fraud). |
-| C19 | Three APIs, one for each caller, in front of one private engine. | A fault in the staff's part then never stops a payment, and each caller can reach only its own calls. |
+| C19 | Two APIs, one for the bank's systems and one for the staff, in front of one private engine. | A fault in the staff's part then never stops a payment. |
 | C20 | Each payment takes one version of the settings and the model at its beginning and keeps it to its end. A version never changes; a new one replaces it. | Otherwise a payment can be scored with one version and held with another. Changing models while running needs the same. |
 | C21 | A payment waits two seconds at most to learn which settings are live and to have them loaded. Then it goes on with the earlier ones. An older version never replaces a newer one. | Approved settings count from the next payment. Loading takes a few milliseconds and happens once for each change. |
 | C22 | The graph used by tests and replays answers one question at a time. | More connections are not faster with its settings. The bank's own graph is another service. |
 | C23 | An engine saves one payment at a time for each payer, and a payment waits for its turn without a database connection. | A company that pays 3,000 salaries could otherwise use up every connection and stop everybody's checks. |
 | C24 | Two accounts are connected when the payer passed money on with a payment that was not reported and not made before the newest report between them. Whoever changes the graph asks the database again afterwards. | A payment and a report can cross, and the later write would tie the victim to the fraudster again. One rule for payments, reports and repeats gives the same end in every order. A suspect is the exception: a report never cuts its connections. |
 | C25 | The proof plays several copies of a recorded bank through one engine at the same time. | The right answers are known, and the copies save and check payments at once, as a bank does. |
-| C26 | For U33, a draft that changes what the model reads, how sure it must be or which score stops a payment is tested in a [trial on past payments](services.md#the-trial-on-past-payments). Settings about training are tested by the training run that uses them. | Both runs are planned already, so nothing new is built. A trial shows what the draft does with the model in use, and that is what would go live. |
-| C27 | Three cases need no trial, or a smaller one. Going back to an earlier version, by one person. Going back to our defaults, approved by a second person. And a new bank's trial covers only the payments it has, even none. | A bad change must be undone at once. The earlier version was in use before, and we replay the recorded banks with our defaults before a release, though not with a model the bank trained later. A new bank must be able to set itself up on the first day. |
+| C26 | For U33, a draft that changes what the model reads, how sure it must be or which score stops a payment is tested in a [trial](services.md#the-trial-of-new-settings). Settings about training are tested by the training run that uses them. | A trial shows what the draft does with the model in use, and that is what would go live. |
+| C27 | Three cases need no trial, or a smaller one. Going back to an earlier version, by one person. Going back to our defaults, approved by a second person. And a new bank's replay covers only the payments it has. A bank that has never asked about a payment has nothing to replay and nothing live, so its trial ends at once. | A bad change must be undone at once. The earlier version was in use before, and we replay the recorded banks with our defaults before a release, though not with a model the bank trained later. A new bank must be able to set itself up on the first day. |
+| C28 | Each of the bank's systems has a proof of its own and may make only the calls the bank gives it. | One API serves them all, so the limit is on the caller. A thief with the key of the payment system can then not answer the challenge of a payment. |
+| C29 | `hold` stays beside yes, no and challenge. | When somebody on the phone tricks Ada, she passes the challenge herself. A person at the bank can still stop the payment. |
+| C30 | A trial's snapshot holds what happened, and the trial works out the signs and connections again. | The settings in use made the signs that are saved. A copy of them would test a mix of two versions. |
+| C31 | A trial runs beside live payments for 3 days, and reads each day an hour after it ends. | A week is what [Sardine](dependencies.md#practice-documents) asks for and what a new model gets, and Checkout.com starts at 24 hours. A change of settings comes more often than a model, the replay has already shown it on a month, and one person can go back at once. Reading later cannot slow a payment. |
+| C32 | Every program and every set of the engine has a database user of its own, with only the rights its work needs. The webhook sender reads the addresses, their secrets and the waiting messages, and marks them as sent. The timer sees and refuses paused payments, and adds the message about it. The trial only reads, and saves its result. The exact rights go to the user with each task. | Least privilege. A mistake in a trial cannot reach live data, and a break-in at the program that calls outside finds no payments. |
 
 ## Industry practice
 
 **Save the facts used when deciding, and train on those.** Google's Rules of Machine Learning, rule 29: "The best way to make sure that you train like you serve is to save the set of features used at serving time, and then pipe those features to a log to use them at training time." Rule 32 says to re-use code between training and serving. U1 follows both. Step 5 departs from it in one way: Go writes the facts while it replays a bank's past payments, with the same code as the decision, because there is no running service yet. The [training module](training.md) saves them during live decisions.
 
 **Let a model's score work with the rules.** Stripe Radar uses its risk level as a condition in rules that block, review or allow. Our three percentages (15, 40 and 55) do the same.
+
+**Test new settings on the past, then beside live payments.** Lithic replays a rule against months of transactions and says this "doesn't replace shadow mode". Sardine tests a rule on the past, also inside the rule engine itself, and then keeps it beside live payments for at least a week. Checkout.com asks for a test beside live payments before a change. The trial follows this order, with fewer days (C31).
 
 **Keep an add-only record and work out the current state from it.** This is the event sourcing pattern. We use it only for signs and payments. Reviews and paused payments are ordinary rows with a status.
 
@@ -144,4 +156,4 @@ Discussed earlier and not part of step 5:
 - `on_call`: whether the customer is on a phone call while paying. It is the first new fact to test after task 8 (user, 2026-12-24: "ok"). The customer app measures it and sends yes, no or not known, because a website cannot tell. It never decides alone, and it stays only if tests show that it catches more fraud. Before building, read the iPhone and Android rules on call state. The API field and any column go to the user first.
 - Training on the answers people give in reviews. The [training module](training.md#what-it-learns-from) does this.
 - The second opinion, which stays in Python.
-- The programs around the engine, planned in [services.md](services.md): the engine as a service, which also starts `ExpireEvery` for paused payments, and the three APIs.
+- The programs around the engine, planned in [services.md](services.md): the engine as a service, the two APIs, the webhook sender, and the timer that runs `ExpireEvery` for paused payments.
