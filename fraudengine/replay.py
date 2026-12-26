@@ -1,5 +1,6 @@
 """Plays the bank's files through the engine in time order. Never opens the answers folder."""
 import csv
+import hashlib
 import heapq
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,6 +45,17 @@ def _stream(folder):
                               "dest": row["to_account"], "amount": int(row["amount_kobo"]), "kind": row["type"],
                               "device": row["device_id"], "balance": int(row["sender_balance_before_kobo"] or 0),
                               "outgoing": row["channel"] != "INTERBANK" and row["type"] != "LOAN", "paid": row["status"] == "SUCCESS"}
+
+
+def fingerprints(folder):
+    """{file: SHA-256} of every file replay reads, as Go's bankfiles.Fingerprints gives them."""
+    names = ("customers.csv", "events.csv", "fraud_reports.csv", "transactions.csv", "watchlist.csv")
+    return {name: hashlib.sha256((Path(folder) / name).read_bytes()).hexdigest() for name in names if (Path(folder) / name).exists()}
+
+
+def went_through(folder):
+    """The payments that left the bank, in the order replay gives them."""
+    return [item for kind, item in _stream(Path(folder)) if kind == "payment" and item["outgoing"] and item["paid"]]
 
 
 def replay(folder, engine):

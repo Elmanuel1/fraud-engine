@@ -43,7 +43,7 @@ Each repository has the same name as what it saves: `CustomerRepository`, `Payme
 | `exact` | How do two amounts compare, however large they are? | `exact.go` |
 | `wording` | How is an amount written? | `thousands.go` |
 
-Training the learned model stays in Python.
+Training the learned model stays in Python, on [facts this engine writes](#train-the-learned-model).
 
 ## Follow one payment
 
@@ -173,6 +173,27 @@ which the tests start for themselves and remove afterwards. The graph library in
 | A folder that uses one it may not, such as `logic` using the database | `.golangci.yml` |
 | A file over 200 lines, an `else`, a silenced finding, a rule outside the four rule files or the rulebook | `architecture/rules_test.go` |
 | Less than 80% of the code tested | `Makefile` |
+
+## Train the learned model
+
+`cmd/trainingfacts` plays a bank's files through the services, in the order things happened, and writes `facts.jsonl` into
+the bank's folder. Each payment is decided first and recorded afterwards, so its facts never use anything that happened
+later. Run it from `engine-go`, once per bank, with `POSTGRES_BIN` set. It starts a PostgreSQL of its own.
+
+```bash
+build/trainingfacts ../data
+```
+
+The first line holds the settings the model reads, a fingerprint of each file it read, and the names of the 70 facts. Then comes one line for each outgoing
+payment that went through, here with its first three facts:
+
+```json
+{"payment":"TXN00000004","facts":[0,1,9.680407]}
+```
+
+`FRAUD_SETTINGS_FILE` names the bank's settings file. Give `fraudengine.train` the same file with `--settings`: it stops
+when the settings or the bank's files differ. A run that fails leaves an earlier `facts.jsonl` as it was.
+`internal/bankfiles` reads the bank's files.
 
 ## Check it against Python
 

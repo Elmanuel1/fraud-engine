@@ -11,8 +11,8 @@ from fraudengine.model import load_model
 from fraudengine.replay import replay
 from fraudengine.settings import default_settings, with_changes
 from fraudengine.train import examples, learn
-from fraudsim.__main__ import main as simulate
 
+BANK = Path(__file__).parents[1] / "engine-go/cmd/trainingfacts/testdata/bank"  # with the facts Go made
 NOON = datetime(2026, 8, 1, 12)
 
 
@@ -149,25 +149,11 @@ class DoubtedRefusalTest(unittest.TestCase):
 class LearningTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        import contextlib
-        import io
-        import sys
-        from unittest import mock
-        cls.folder = tempfile.TemporaryDirectory()
-        cls.bank = Path(cls.folder.name) / "bank"
-        arguments = ["fraudsim", "--out", str(cls.bank), "--customers", "200", "--days", "20", "--rings", "1",
-                     "--takeovers", "5", "--scams", "5", "--inflows", "5"]
-        with mock.patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()):
-            simulate()
-        cls.rows = examples(cls.bank)
+        cls.rows = examples(BANK)
         cls.model = learn(cls.rows)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.folder.cleanup()
-
     def test_without_a_model_every_decision_is_the_normal_engines(self):
-        plain, learning = ([d for _, d in replay(self.bank, engine)] for engine in (Engine(), LearningEngine()))
+        plain, learning = ([d for _, d in replay(BANK, engine)] for engine in (Engine(), LearningEngine()))
         self.assertEqual(plain, learning)
 
     def test_fraud_scores_higher_than_honest_payments(self):
@@ -176,9 +162,10 @@ class LearningTest(unittest.TestCase):
         self.assertGreater(min(fraud) + sum(fraud) / len(fraud), 2 * sum(honest) / len(honest))
 
     def test_a_saved_model_gives_the_same_answers(self):
-        path = Path(self.folder.name) / "model.json"
-        self.model.save(path)
-        saved = load_model(path)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model.json"
+            self.model.save(path)
+            saved = load_model(path)
         self.assertEqual((saved.names, saved.learned_with), (self.model.names, self.model.learned_with))
         self.assertEqual([saved.probability(facts) for facts, _ in self.rows], [self.model.probability(facts) for facts, _ in self.rows])
 

@@ -91,7 +91,8 @@ The rules and the graph always run together.
 - `customers.py`: what is remembered about each customer as a sender and as a receiver
 - `cases.py`: accounts being watched, the review queue, and investigators' verdicts
 - `engine.py`: the decision. Every payment is checked against the live graph
-- `history.py`, `trails.py`, `chains.py`, `learning.py`, `model.py`, `train.py`: the optional learned model
+- `history.py`, `trails.py`, `chains.py`, `learning.py`, `model.py`: the optional learned model
+- `train.py`: trains that model from the facts the Go engine works out
 - `replay.py`: plays the files in time order, with every time in UTC. A decision never uses anything that happened later
 - `score.py`: the only file that reads the answers
 
@@ -219,7 +220,7 @@ The replay is shadow mode. It records what the engine would have done and stops 
 real block would have prevented still appears.
 
 ```bash
-.venv/bin/python -m unittest tests.test_cases tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_watchlist
+.venv/bin/python -m unittest tests.test_cases tests.test_chains tests.test_engine tests.test_fraud_types tests.test_learning tests.test_model tests.test_nigeria tests.test_opinion tests.test_replay tests.test_settings tests.test_trails tests.test_train tests.test_watchlist
 ```
 
 ## Learned model (off by default)
@@ -252,9 +253,15 @@ The model's percentage is added to the reasons whenever it changes a decision.
 It never changes which accounts are watched or reviewed.
 
 ```bash
+(cd engine-go && build/trainingfacts ../bank1 && build/trainingfacts ../bank2)  # writes facts.jsonl into each folder
 .venv/bin/python -m fraudengine.train --data bank1 bank2 --out model.json  # each folder needs its answers
 .venv/bin/python -m fraudengine --data data --model model.json
 ```
+
+The Go engine works out the facts the model learns from, with the code that decides. The
+[engine's README](engine-go/README.md#train-the-learned-model) says how to build and run `trainingfacts`. `train.py` takes
+the labels from the answers and chooses which payments to learn from: every fraud, and a sample of the honest ones. It
+stops when a facts file was made with other settings or from other files, and names them.
 
 Training options: `--honest-per-bank`, `--trees`, `--smallest-leaf`, `--at-once` and `--settings`.
 

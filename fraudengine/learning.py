@@ -36,7 +36,7 @@ def combine(decision, probability, settings, in_review):
 
 
 class LearningEngine(Engine):
-    """The normal engine, whose decisions are checked by a model. Without a model it only collects facts to learn from."""
+    """The normal engine, whose decisions are checked by a model. Without a model it only works out the facts, to compare with Go's."""
 
     def __init__(self, model=None, settings=None):
         super().__init__(settings=settings)

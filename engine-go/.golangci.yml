@@ -70,6 +70,14 @@ linters:
           deny:
             - pkg: fraudengine
               desc: the model only holds data
+        bankfiles:
+          files: ["**/internal/bankfiles/*.go", "!$test"]
+          list-mode: lax
+          allow:
+            - fraudengine/internal/model
+          deny:
+            - pkg: fraudengine
+              desc: it reads files, and leaves what to do with them to the command
         postgresql:
           files: ["!**/internal/repository/*.go", "!**/internal/postgrestest/*.go"]
           deny:
@@ -81,7 +89,7 @@ linters:
             - pkg: github.com/LadybugDB
               desc: only repository/ladybug knows which graph database we use
         only-for-tests-and-commands:
-          files: ["!$test", "!**/cmd/decisioncheck/*.go", "!**/cmd/graphcheck/*.go"]
+          files: ["!$test", "!**/cmd/decisioncheck/*.go", "!**/cmd/graphcheck/*.go", "!**/cmd/trainingfacts/*.go"]
           deny:
             - pkg: fraudengine/internal/postgrestest
               desc: it starts a throwaway database

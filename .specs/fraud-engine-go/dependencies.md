@@ -47,7 +47,26 @@ The same model as `train.py`, with facts added from a graph of every payment. Ou
 
 - The three facts lower the number of honest payments stopped. The change in missed fraud is within the spread between runs.
 - The simulated banks move stolen money at most three times, so only IBM's data tests longer chains.
-- The three facts were chosen after the first results were seen. Task 8 tests them again.
+- The three facts were chosen after these results were seen, so the next table judges them on 12 other banks.
+
+These models were judged on 24 banks that no model had seen: 12 ordinary ones, and 12 harder ones with more fraud rings and takeovers. The 12 harder ones are 6 banks, each with and without a watchlist.
+
+| Model | 12 ordinary banks: fraud missed, of 5,167 | Honest stopped, of 695,313 | 12 harder banks: fraud missed, of 8,020 | Honest stopped, of 688,646 |
+|---|---|---|---|---|
+| 67 facts, without the chain facts | 81 | 140 | 240 | 152 |
+| **`model.json`, 70 facts** | 77 | 126 | 224 | 126 |
+| 70 facts, trained again on 24 banks of today's simulator | 81 | 108 | 237 | 121 |
+
+The first two models learned from 24 banks of an earlier version of the simulator. Training again is not clearly better, so `model.json` stays. `train.py` with banks of today's simulator therefore gives another file.
+
+Five runs on today's banks, which differ only in the random start, show how much is chance. They were judged on the 12 ordinary banks:
+
+| Facts | Fraud missed: average (lowest to highest) | Honest stopped | Honest warned | Fraud neither stopped nor warned about |
+|---|---|---|---|---|
+| 67, without the chain facts | 86 (84 to 92) | 128 (123 to 131) | 1,818 (1,802 to 1,840) | 7 (6 to 8) |
+| 70, with them | 82 (79 to 86) | 118 (106 to 128) | 1,755 (1,709 to 1,783) | 7 (6 to 8) |
+
+- With the chain facts, the average run misses less fraud and stops fewer honest payments. The ranges overlap a little.
 
 ## pgx v5.13 (Go's PostgreSQL client)
 
@@ -65,10 +84,10 @@ The same model as `train.py`, with facts added from a graph of every payment. Ou
 | S2 | Limit | "there are no supported ways to load a model trained with a different version of scikit-learn". A JSON file has no such tie. | Same page | ✅ |
 | S3 | Edge case | Facts are "converted to dtype=np.float32" before they are compared. | [RandomForestClassifier](https://scikit-learn.org/1.10/modules/generated/sklearn.ensemble.RandomForestClassifier.html) | ✅ |
 | S4 | Behaviour | The probability is the "mean predicted class probabilities of the trees in the forest". | Same page | ✅ |
-| S5 | Size | `model.json` has 150 trees, 197,116 nodes and 67 facts, in 6.2 MB. No threshold is infinite or not a number. A child always comes after its parent; a leaf has -1 for both children. | Probe | ✅ |
+| S5 | Size | `model.json` has 150 trees, 198,642 nodes and 70 facts, in 6.2 MB. No threshold is infinite or not a number. A child always comes after its parent; a leaf has -1 for both children. | Probe | ✅ |
 | S6 | Behaviour | Go and plain Python gave the same probability as scikit-learn for 4,000 of 4,000 payments. Rules: round facts to float32, compare `<=` with the float64 threshold, true goes left, take the leaf's stored fraud share as it is, add the trees in order. Dividing the share by the sum of both shares changes the last digit, and so does Python's `sum()`. | Probe | ✅ |
 
-`model.json` was trained on 24 simulated banks. On 12 banks it had not seen, it missed 81 of 5,152 frauds and stopped 143 of 695,739 honest payments.
+`model.json` was trained on 24 simulated banks. On 12 ordinary banks it had not seen, it missed 77 of 5,167 frauds and stopped 126 of 695,313 honest payments. On 12 harder ones, it missed 224 of 8,020 and stopped 126 of 688,646.
 
 ## Go 1.26
 
