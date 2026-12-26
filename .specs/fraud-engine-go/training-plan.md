@@ -168,10 +168,11 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Add a scheduled run | `INSERT ... ON CONFLICT DO NOTHING`, on `one_active_run` |
 | Take a `WAITING` run, or a `RUNNING` one that is silent for 10 minutes | `SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE` to `RUNNING` with the next attempt number and `alive_at` set to now, in one transaction. The first time, it also saves the settings in use in `numbers`. Later steps read them from there |
 | What the last run that trained learned from, and the live model | `SELECT learned_from` of the newest run with a model that is not a `ROLLBACK`. `SELECT model` of the live run |
-| Save the examples, before the training starts | `UPDATE learned_from`, `learned_until` and `code_version`, and the days of the test in `numbers`. A run that already has them keeps them, so nothing is picked twice |
+| Save the examples, before the training starts | `UPDATE learned_from` and `learned_until`, and the days of the test in `numbers`. A run that already has them keeps them, so nothing is picked twice |
+| Before each new job starts | `UPDATE code_version`. A trainer that follows a job, or uses a finished one, leaves it as it is |
 | Sign of life, each minute | `UPDATE alive_at` |
 | Too few frauds, or wrong data | `UPDATE` to `SKIPPED` or `FAILED` with the reason, at once |
-| An attempt fails | `UPDATE` to `WAITING` with the reason and one more failure in `numbers`, or to `FAILED` on the third failure. When it was the training that failed, also one more failed training. Before this, the place stops the job, if it is still going on |
+| An attempt fails | `UPDATE` to `WAITING` with the reason and one more failure in `numbers`, or to `FAILED` on the third failure. When it was the training that failed, also one more failed training |
 | Told to stop | `UPDATE` to `WAITING`. It is not a failure |
 | Finish | In one transaction: `SELECT` its own run `FOR UPDATE`. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
@@ -186,6 +187,8 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Failed, or not known | Counts one failure, and one failed training if the examples were already saved |
 | No answer | Asks again each minute, and counts nothing. After a day the run is `FAILED`, and the reason names the job, so that a person can stop it |
 
+**Stopping a job.** A job is stopped only when its run becomes `FAILED`. The trainer first gives a sign of life. When that changes no row, or the database cannot be reached, the run may belong to another trainer, and the job is left alone. After a first or second failure of another step the job goes on, and the next attempt follows it.
+
 **The job's name** is the run's id and the number of failed trainings, which is in `numbers`. A failure of another step does not change the name, so a finished training is not done again while the place still has its folder. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
 
 **The training program** gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason.
@@ -193,9 +196,9 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 Tests, with two made-up uses and no fraud part in the program (R31): loans, trained on this machine, and a large model that trains in a made-up other place, is judged by a score and is saved as an address.
 
 - It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run, also when the second looks right after the first took it. A trainer that crashes in its first minute does not block the run.
-- Told to stop, it gives its run back, and three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
+- Told to stop, it gives its run back. When a newer version then trains again, the run names the newer one (R12). Three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
 - The next trainer follows a training in the other place and starts no second one, also when three trainers went silent meanwhile (R33). The run keeps the examples it started with, also when a new answer arrived in between.
-- A training that failed in the other place gets a new job. No job is left running after a failure. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
+- A training that failed in the other place gets a new job. No job is left running when the run becomes `FAILED`. When another step fails, the job goes on, and one failure is counted. A late trainer whose step fails does not stop the job that another one follows. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
 - A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders stay until the run ends, and are then gone, after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).

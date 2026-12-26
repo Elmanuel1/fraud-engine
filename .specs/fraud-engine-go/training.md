@@ -43,6 +43,35 @@ The process is the same whatever is trained: pick the examples, train, compare, 
 | Side by side | Counts each day once, for the days set | What to count for a day | Payments stopped, warned about and let go | Both models' answers to yesterday's questions |
 | Go live, go back | One live model, by a person or by itself | How the running program loads a model | The engine reads the JSON file | The program that answers loads the files from their address |
 
+The two uses side by side. The parts marked "foundation" are the same in both. They are two installations, each with a database of its own.
+
+**Fraud model**
+
+```mermaid
+flowchart TD
+  engine["Fraud engine<br/>uses the model on Ada's payment"] <--> runs[("Foundation: runs<br/>with the model, 6 MB")]
+  engine --> examples[("Payments, facts<br/>and fraud reports")]
+  staff["Foundation: training calls"] <--> runs
+  examples --> use["Fraud use<br/>better: more payments right"]
+  use --> trainer["Foundation: trainer<br/>pick, train, compare, side by side"]
+  runs <--> trainer
+  trainer --> place["One machine<br/>runs train.py"]
+```
+
+**Language model, an example that is not built**
+
+```mermaid
+flowchart TD
+  assistant["Assistant<br/>uses the model on Ada's question"] <--> runs[("Foundation: runs<br/>with the model's address")]
+  staff["Foundation: training calls"] <--> runs
+  examples[("Questions with<br/>good answers")] --> use["Language use<br/>better: a higher score on a test"]
+  use --> trainer["Foundation: trainer<br/>pick, train, compare, side by side"]
+  runs <--> trainer
+  trainer --> place["GPU cluster<br/>runs a post-training program"]
+  place --> files[("File store<br/>the model's files, many gigabytes")]
+  files --> assistant
+```
+
 **The training program.** It can be in any language. It finds the examples and its settings in one folder, and leaves the model in another. Exit code 0 means that it worked. Otherwise it leaves the reason in a file. Amazon SageMaker runs its customers' training programs in the same way.
 
 **The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. A restarted trainer finds a job on a cluster again and does not start it twice. A job that failed is started anew, and one that nobody needs is stopped. A place gets the examples, so for a bank it must be on the bank's own servers.
@@ -131,6 +160,7 @@ Each run saves the ids of the checks it learned from, in two lists: fraud and ho
 | The trainer stops halfway | It marks its run as alive every minute. After 10 minutes of silence another trainer takes the run. A run gets 3 attempts in all. An attempt does not count when the trainer was told to stop, or when the training still goes on in another place. Nothing else has changed, so starting again is safe |
 | The third attempt fails, or the data is wrong | `FAILED`, with the reason, and one `ERROR` line. Payments go on with the current model |
 | The copy of the database is unreachable or cancels a long read | The same. Each day of payments is read separately, so reads are short |
+| The place gives no answer | The trainer asks again each minute. After a day the run is `FAILED`, and the reason names the job |
 | The model cannot be loaded, or needs a fact the engine does not make | It does not go live. The engine loads it before it changes anything |
 | An engine copy still cannot load the live model | It keeps the model it has, writes an `ERROR` and tries again after a minute |
 | The new model turns out bad | One person puts the earlier model back, as with settings. That can also be what the bank started with |
