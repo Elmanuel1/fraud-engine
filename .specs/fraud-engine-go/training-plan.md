@@ -176,7 +176,7 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Told to stop | `UPDATE` to `WAITING`. It is not a failure |
 | Finish | In one transaction: `SELECT` its own run `FOR UPDATE`. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
-**Late trainers.** From the sign of life on, and when it saves the examples, each statement changes the run only while it is still `RUNNING` with the trainer's own attempt number. That number only goes up. A trainer that changes no row stops working on the run.
+**Late trainers.** Once a trainer has taken a run, each statement that changes the run does so only while it is still `RUNNING` with the trainer's own attempt number. That number only goes up. A trainer that changes no row stops working on the run, and starts no job.
 
 **What counts as a failure.** Any step fails, also picking the examples when the copy of the database cannot be reached. A trainer that takes over a silent one asks the place first:
 
@@ -187,7 +187,7 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Failed, or not known | Counts one failure, and one failed training if the examples were already saved |
 | No answer | Asks again each minute, and counts nothing. After a day the run is `FAILED`, and the reason names the job, so that a person can stop it |
 
-**Stopping a job.** A job is stopped only when its run becomes `FAILED`. The trainer first gives a sign of life. When that changes no row, or the database cannot be reached, the run may belong to another trainer, and the job is left alone. After a first or second failure of another step the job goes on, and the next attempt follows it.
+**Stopping a job.** A training on the trainer's own machine stops when the trainer stops. Apart from that, a job is stopped only when its run becomes `FAILED`. The trainer first gives a sign of life. When that changes no row, or the database cannot be reached, the run may belong to another trainer, and the job is left alone. After a first or second failure of another step the job goes on, and the next attempt follows it.
 
 **The job's name** is the run's id and the number of failed trainings, which is in `numbers`. A failure of another step does not change the name, so a finished training is not done again while the place still has its folder. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
 
@@ -198,7 +198,7 @@ Tests, with two made-up uses and no fraud part in the program (R31): loans, trai
 - It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run, also when the second looks right after the first took it. A trainer that crashes in its first minute does not block the run.
 - Told to stop, it gives its run back. When a newer version then trains again, the run names the newer one (R12). Three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
 - The next trainer follows a training in the other place and starts no second one, also when three trainers went silent meanwhile (R33). The run keeps the examples it started with, also when a new answer arrived in between.
-- A training that failed in the other place gets a new job. No job is left running when the run becomes `FAILED`. When another step fails, the job goes on, and one failure is counted. A late trainer whose step fails does not stop the job that another one follows. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
+- A training that failed in the other place gets a new job. No job is left running when the run becomes `FAILED`. When another step fails, the job goes on, and one failure is counted. A late trainer that wakes up just before it starts a job changes nothing and starts none. A late trainer whose step fails does not stop the job that another one follows. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
 - A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders stay until the run ends, and are then gone, after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).
