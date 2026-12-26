@@ -99,10 +99,10 @@ This is not built in tasks 1 to 8. It needs a design of its own, and the user ap
 | C18 | Four new settings under `money_chain`: `within_hours = 72`, `least_percent = 50`, `most_percent = 105`, `most_payments = 200`. The model reads three facts from the chain. | These are the values tested. See [the measurements](dependencies.md#do-chains-loops-and-groups-catch-more-fraud). |
 | C19 | Three APIs, one for each caller, in front of one private engine. | A fault in the staff's part then never stops a payment, and each caller can reach only its own calls. |
 | C20 | Each payment takes one version of the settings and the model at its beginning and keeps it to its end. A version never changes; a new one replaces it. | Otherwise a payment can be scored with one version and held with another. Changing models while running needs the same. |
-| C21 | A payment that sees newly approved settings waits until they are loaded. | Approved settings count from the next payment, as before. Loading takes a few milliseconds and happens once for each change. |
+| C21 | A payment that sees newly approved settings waits until they are loaded. | Approved settings count from the next payment. Loading takes a few milliseconds and happens once for each change. |
 | C22 | The graph used by tests and replays answers one question at a time. | More connections are not faster with its settings. The bank's own graph is another service. |
 | C23 | An engine saves one payment at a time for each payer, and a payment waits for its turn without a database connection. | A company that pays 3,000 salaries could otherwise use up every connection and stop everybody's checks. |
-| C24 | A repeated payment asks again whether it was reported, after it wrote to the graph. | A report could come in between, and the repeat would tie the victim to the fraudster again. |
+| C24 | After each write to the graph, the engine asks again whether the payment was reported. | A report could come in between, and the write would tie the victim to the fraudster again. |
 | C25 | The proof plays several copies of a recorded bank through one engine at the same time. | The right answers are known, and the copies save and check payments at once, as a bank does. |
 
 ## Industry practice
