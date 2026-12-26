@@ -45,7 +45,7 @@ The process is the same whatever is trained: pick the examples, train, compare, 
 
 **The training program.** It can be in any language. It finds the examples and its settings in one folder, and leaves the model in another. Exit code 0 means that it worked. Otherwise it leaves the reason in a file. Amazon SageMaker runs its customers' training programs in the same way.
 
-**The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. The run saves the name of the job, so a restarted trainer finds a job on a cluster again and does not start it twice. A place gets the examples, so for a bank it must be on the bank's own servers.
+**The place.** A place can do three things: start a training, say how it is going, and stop it. The first one built runs the program on the trainer's own machine. A place that uses many machines or GPUs is another plug-in, and changes nothing else. A job is named after its run, and the run saves that name. So a restarted trainer finds a job on a cluster again and does not start it twice. A place gets the examples, so for a bank it must be on the bank's own servers.
 
 **The model.** The run saves a text that only the use understands. For fraud it is the whole model, 6 MB. A model of many gigabytes stays in a file store, and the text is its address. Files at that address must never change.
 

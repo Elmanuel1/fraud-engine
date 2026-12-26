@@ -161,15 +161,15 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Sign of life, each minute | `UPDATE alive_at`, where the attempt number is still its own |
 | The job's name, once the training has started | `UPDATE numbers`, where the attempt number is still its own |
 | The training fails | `UPDATE` to `WAITING` with the reason, or to `FAILED` on the third attempt, where the attempt number is still its own |
-| Told to stop | `UPDATE` to `WAITING` with one attempt fewer, where the attempt number is still its own |
+| Told to stop | `UPDATE` to `WAITING`, and one more stop in `numbers`, where the attempt number is still its own. Stops are taken off when the three attempts are counted. The attempt number itself never goes down, so a late trainer is always recognised |
 | Finish | In one transaction: `SELECT` its own run `FOR UPDATE`, where the attempt number is still its own. `SELECT` the id of the live run. If that is the one it compared with, `UPDATE` with the result. Otherwise compare again |
 
-The training program gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason.
+The training program gets one folder with the examples and its settings, and leaves the model in another. Exit code 0 means that it worked. Otherwise the file `failure` holds the reason. A place names each job after its run, so starting the same one again gives the job that is already there.
 
 Tests, with two made-up uses and no fraud part in the program (R31): loans, trained on this machine, and a large model that trains in a made-up other place, is judged by a score and is saved as an address.
 
 - It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run.
-- Told to stop, it gives its run back, and three such stops do not fail the run (R32). The next trainer follows a training in the other place and starts no second one (R33).
+- Told to stop, it gives its run back, and three such stops do not fail the run (R32). The next trainer follows a training in the other place and starts no second one, also when the first trainer stopped before it saved the job's name (R33).
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
 - A training that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders are gone after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).
