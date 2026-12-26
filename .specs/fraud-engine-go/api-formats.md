@@ -8,7 +8,9 @@ Amounts are in the small unit: 200,000 naira is `20000000` kobo. Every time is i
 
 An address names a thing, and the method says what happens to it. `GET` reads and changes nothing. `PUT` saves one thing under an id the caller chose, so sending it again is safe by the HTTP standard. `POST` is for everything else. `v1` is the version of the API. The host names are examples.
 
-### Payments API: `https://payments.fraud.example.com/v1`
+### Bank API: `https://bank.fraud.example.com/v1`
+
+For the bank's payment system:
 
 | Method | Address | What it does | Success |
 |---|---|---|---|
@@ -18,13 +20,23 @@ An address names a thing, and the method says what happens to it. `GET` reads an
 | `PUT` | `/batches/{batch_id}` | Check many payments | `202` |
 | `GET` | `/batches/{batch_id}` | The batch's results | `200` |
 
-### Customer API: `https://customers.fraud.example.com/v1`
+For the servers behind the bank's customer apps:
 
 | Method | Address | What it does | Success |
 |---|---|---|---|
 | `GET` | `/challenges/{challenge_id}` | What to ask the customer | `200` |
 | `PUT` | `/challenges/{challenge_id}/response` | The customer's answer or proof | `201`, repeat `200` |
 | `POST` | `/accounts/{account_id}/events` | Something happened, such as a password reset | `201`, repeat `200` |
+
+For the bank's systems that keep customers and frauds. Their requests are not drafted yet:
+
+| Method | Address | What it does | Success |
+|---|---|---|---|
+| `PUT` | `/customers/{account_id}` | A new customer, or a corrected type or birth date | `201`, again `200` |
+| `POST` | `/reports` | A payment was reported as fraud | `201`, repeat `200` |
+| `PUT` | `/watchlist/{account_id}` | An account is on the watchlist | `201`, repeat `200` |
+
+Each of the bank's systems has a proof of its own and may make only the calls the bank gives it. A stolen key of the payment system can then not answer a challenge.
 
 ### Staff API: `https://staff.fraud.example.com/v1`
 
@@ -39,7 +51,7 @@ An address names a thing, and the method says what happens to it. `GET` reads an
 | `POST` | `/settings-versions` | A draft of new settings | `201` |
 | `GET` | `/settings-versions/{version_id}` | One version | `200` |
 | `POST` | `/settings-versions/{version_id}/decisions` | A second person approves or rejects the draft | `201`, repeat `200` |
-| `POST` | `/settings-versions/{version_id}/trials` | Try the draft on past payments | `202` |
+| `POST` | `/settings-versions/{version_id}/trials` | Try the draft on past payments, then beside live ones | `202` |
 | `GET` | `/settings-versions/{version_id}/trials/{trial_id}` | What it would have done | `200` |
 | `GET` | `/webhooks` | The registered webhooks | `200` |
 | `POST` | `/webhooks` | Register an address | `201` |
@@ -51,21 +63,11 @@ An address names a thing, and the method says what happens to it. `GET` reads an
 
 The five calls for training a model, from "train now" to going back, are in [training.md](training.md#the-staff-api).
 
-### Not placed yet
-
-| Method | Address | What it does |
-|---|---|---|
-| `PUT` | `/customers/{account_id}` | A new customer, or a corrected type or birth date |
-| `POST` | `/reports` | A payment was reported as fraud |
-| `PUT` | `/watchlist/{account_id}` | An account is on the watchlist |
-
-The engine needs all three. Which of the bank's systems sends them is not decided.
-
 ### One whole request and response
 
 ```http
 POST /v1/payment-checks HTTP/1.1
-Host: payments.fraud.example.com
+Host: bank.fraud.example.com
 Content-Type: application/json
 Accept: application/json, application/problem+json
 Authorization: (the payment system's own proof)
@@ -90,7 +92,7 @@ Content-Type: application/json
 | `payment_id`, `at`, `from_account`, `to_account`, `amount`, `kind` | No, `400` | |
 | `device_id` | Yes | Skips the checks on the phone |
 | `balance_before` | Yes | Skips the checks on the share of the balance |
-| `on_call` and later signals from the customer apps | Yes | Skips that signal |
+| `on_call` and later signals from the bank's customer apps | Yes | Skips that signal |
 
 - A signal that is not known adds no points and takes none away. The other checks still run.
 - The model is told that the value is not known. It never gets a made-up one.
@@ -118,7 +120,7 @@ Content-Type: application/json
 
 Any other kind is refused with `400`. The engine's code today treats an unknown payment kind like a shop, so a misspelled `transfer` would skip the checks on the receiver.
 
-## Payments API, for the bank's payment system
+## Bank API, for the payment system
 
 ### Can this payment go?
 
@@ -149,12 +151,12 @@ Any other kind is refused with `400`. The engine's code today treats an unknown 
 }
 ```
 
-| `action` | What the bank does |
-|---|---|
-| `allow` | Sends the money |
-| `challenge` | Waits. After the customer answers in the app, it asks again with the same `payment_id` |
-| `hold` | Waits for the bank's staff, 24 hours at most |
-| `block` | Refuses the payment |
+| `action` | In a word | What the bank does |
+|---|---|---|
+| `allow` | Yes | Sends the money |
+| `block` | No | Refuses the payment |
+| `challenge` | Challenge | Asks the customer, sends us the result, and asks again with the same `payment_id` |
+| `hold` | Wait | Waits for the bank's staff, 24 hours at most (C29) |
 
 `challenge_id` is there only for `challenge`. The engine's code calls that action `VERIFY` today.
 
@@ -289,9 +291,12 @@ While it is being checked, `status` is `checking` and `results` has those that a
   "payments": 90000,
   "model_from_run": 41,
   "stopped_more": { "payments": 40, "reported_as_fraud": 3 },
-  "stopped_fewer": { "payments": 5, "reported_as_fraud": 0 }
+  "stopped_fewer": { "payments": 5, "reported_as_fraud": 0 },
+  "beside_live": { "days": 3, "of_days": 3, "payments": 9100, "stopped_more": 4, "stopped_fewer": 1 }
 }
 ```
+
+`status` is `replaying`, `beside_live`, `done` or `failed`. A trial that failed cannot be used for an approval, and `problem` says why.
 
 `model_from_run` is the training run whose model the trial used, or `null` for what the bank started with.
 
@@ -301,9 +306,9 @@ While it is being checked, `status` is `checking` and `results` has those that a
 { "decision": "approve", "by": "Chidi", "reason": "agreed" }
 ```
 
-## Customer API, for the servers behind the customer apps
+## Bank API, for the servers behind the customer apps
 
-A customer app is whatever the customer pays with: the bank's mobile app, its website or another one. All of them use the same calls.
+A customer app is whatever the customer pays with: the bank's mobile app, its website or another one. All of them reach us through the bank's servers, with the same calls.
 
 `GET /challenges/CH-77`
 
@@ -366,9 +371,9 @@ Status `201`:
 { "saved": true }
 ```
 
-This API never says why a payment is suspicious, because the customer may be the fraudster.
+These calls never say why a payment is suspicious, because the customer may be the fraudster.
 
-## Webhooks: the engine calls the bank
+## Webhooks: we call the bank
 
 ### Registration
 
@@ -398,6 +403,7 @@ This API never says why a payment is suspicious, because the customer may be the
 - A second person approves it, as with settings, because an address in the wrong hands gets the bank's messages.
 - Only `https`, and only host names the deployment allows. Without that, a webhook could be pointed at a system inside our own network.
 - Redirects are not followed.
+- Only the [webhook sender](services.md#the-parts) calls these addresses, and it turns the webhook to `active`. The engine's own calls to the graph and to the bank's metrics collector go only to addresses the deployment sets.
 
 ### A message
 
@@ -408,7 +414,7 @@ This API never says why a payment is suspicious, because the customer may be the
 - `X-Signature-Time` is when this copy was sent, in whole seconds since 1970, such as `1798111800`. A repeat has a new one. `at` in the body is when the event happened, and stays the same.
 - `X-Signature` is an HMAC with SHA-256, made with the secret, in lowercase hex. It covers the value of `X-Signature-Time`, a full stop, and the body exactly as it was sent: `1798111800.{"event_id":...}`.
 - The bank refuses a wrong signature, and a time more than 5 minutes from its own clock.
-- Any `2xx` reply within 10 seconds means it arrived. Otherwise it is sent again, with longer and longer waits, for several hours. How long is a setting.
+- Any `2xx` reply within 10 seconds means it arrived. Otherwise it is sent again, with longer and longer waits, for several hours. How long is a setting, and it is saved with the message. After that the message is kept as failed, and `GET /webhooks/{webhook_id}` shows it.
 - The same message can arrive twice, and messages can arrive in another order. `event_id` stays the same in a repeat.
 - A message has no account, amount or reason.
 - No message means the payment stays paused.
@@ -425,7 +431,7 @@ These follow [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) for HTTP, [RFC 9
 | `204` | A webhook was turned off | |
 | `400` | Something is missing or not valid | |
 | `401` | The caller is not known | `WWW-Authenticate` |
-| `403` | The call belongs to another API | |
+| `403` | This caller may not make this call | |
 | `404` | There is no such address or thing | |
 | `405` | The address exists, but not with this method | `Allow` |
 | `409` | The same id was used with other details, the challenge was answered before with other answers, or a draft that affects the model or its results has no finished trial with the model in use. Going back to our defaults needs none | |
@@ -453,5 +459,5 @@ A program reads `type`, and a person reads `title` and `detail`. The real addres
 
 ## To decide
 
-- Which of the bank's systems sends customers, reports of fraud and the watchlist.
+- The requests for customers, reports of fraud and the watchlist.
 - The addresses for going back to an older version of the settings, bringing back one old setting, and returning to our defaults. The engine can do all three already.

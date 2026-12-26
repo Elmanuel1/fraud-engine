@@ -152,4 +152,8 @@ The production graph service is not chosen (U4), so its limits and restarts have
 - [Grab's graph service](https://engineering.grab.com/graph-service-platform): "Historical device and account data are stored in the graph service platform."
 - [Neo4j on mule accounts](https://neo4j.com/developer/industry-use-cases/whitepapers/finserv/fraud/mule-account-mitigation/): "every transaction is modelled as a node with connections."
 - [Money-mule detection on Indian bank data](https://arxiv.org/pdf/2610.21314), 400 million payments: the graph model found 337 of 373 mules, and the best tree model without connections found 222. It scores accounts, not live payments.
+- [Sardine on fraud rules](https://www.sardine.ai/blog/fraud-rules), read 2026-12-26: first on past payments, also "within the rule engine itself", then beside live payments for "at least a week".
+- [Lithic on backtesting](https://www.lithic.com/blog/smarter-rules-less-risk-backtesting-and-custom-code-are-here), read 2026-12-26: "replaying a rule against months of historical transactions" "doesn't replace shadow mode".
+- [Checkout.com on testing a strategy](https://www.checkout.com/docs/business-operations/prevent-fraud/test-your-fraud-risk-strategy), read 2026-12-26: a test beside live payments, where "you do not take any action based on the results", for "between 24 hours and three months".
+- [Stripe Radar testing](https://docs.stripe.com/radar/testing), read 2026-12-26: a new rule is tried on past live payments. The page describes no test beside live ones.
 - [Stripe Radar rules](https://docs.stripe.com/radar/rules): "review rules are evaluated after block rules."
