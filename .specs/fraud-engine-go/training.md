@@ -144,7 +144,7 @@ The tested model is the one that goes live. It knows nothing of the 44 days befo
 
 ## Side by side
 
-An hour after each day ends, the trainer reads that day's saved decisions, gives their facts to the new model, and applies the same decision rules. When it reads from a copy, it first waits until the copy holds the whole day. Ada's payment is answered before this happens, so it is never slower and never treated differently.
+An hour after each day ends, the trainer reads that day's saved decisions, gives their facts to the new model, and applies the same decision rules. A decision is saved within a minute or not at all, so an hour later none is missing. When it reads from a copy, it first waits until the copy holds the whole day. Ada's payment is answered before this happens, so it is never slower and never treated differently.
 
 For each day it saves, for both models: payments stopped, warned about and let go, and how often the two disagree. The page also lists up to 100 payments a day on which they disagree, so Chidi can look at some.
 

@@ -118,7 +118,7 @@ Read on 2026-12-25.
 | L1 | Edge case | "An implementation may combine multiple floating-point operations into a single fused operation", and the result can differ from Python's. `float64(x*y) + z` prevents it. | [Go specification](https://go.dev/ref/spec). Probe on this Mac: differs without, equal with | ✅ |
 | L2 | Edge case | `math` "does not guarantee bit-identical results across architectures". `math.Log1p` differed from Python in 12,591 of 2,000,000 values by one last digit, and in 0 after rounding to float32. | [math](https://pkg.go.dev/math). Probe | ✅ |
 | L3 | Failure mode | `encoding/json` ignores unknown names unless `DisallowUnknownFields` is set. The page does not cover missing names, so the loader checks for them. | [encoding/json](https://pkg.go.dev/encoding/json) | ✅ |
-| L4 | Failure mode | `exec.CommandContext` stops a program it started when the context ends, by calling its `Kill`. The trainer starts `train.py` this way, so stopping the trainer leaves no training behind. | [os/exec](https://pkg.go.dev/os/exec#CommandContext), read 2026-12-25 | ✅ |
+| L4 | Failure mode | `exec.CommandContext` stops a program it started when the context ends, by calling its `Kill`. The trainer starts `train.py` this way, so a trainer that is told to stop leaves no training behind. A trainer that is killed cannot do this, and `train.py` then runs to its end. The next attempt has another folder, so it does not matter. | [os/exec](https://pkg.go.dev/os/exec#CommandContext), read 2026-12-25 | ✅ |
 
 ## LadybugDB, through `GraphDatabase`
 

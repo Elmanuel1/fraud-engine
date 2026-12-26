@@ -94,7 +94,7 @@ Tests: a reported withdrawal is saved and adds no sign (R15). A second report ch
 
 Files: `internal/repository/{payment_checks,reviews,repository}.go`, `internal/service/{fraud,checks_kept,services}.go`, `internal/model/payment_check.go`, their tests, `cmd/decisioncheck` (speed).
 
-`FraudService.Check` makes the facts also when no model is loaded. It saves the row before it answers. When saving fails, it returns an error, and the payment does not go (C9).
+`FraudService.Check` makes the facts also when no model is loaded. It saves the row before it answers. When saving fails, it returns an error, and the payment does not go (C9). Saving gets one minute at most. So a decision is in the database within a minute of its time, or never.
 
 | Step | Statement |
 |---|---|
@@ -103,7 +103,7 @@ Files: `internal/repository/{payment_checks,reviews,repository}.go`, `internal/s
 | The list of facts, once for each start and each new list | `INSERT INTO fact_lists ... ON CONFLICT DO NOTHING`, then `SELECT` |
 | Save the decision | One `INSERT INTO payment_checks` |
 
-Tests: the saved facts equal those of `cmd/trainingfacts` on a practice bank. The rules' decision, the answer and `in_review` give the same action, score and warning again through `WithModel` (R1, R16). A failed save gives an error (R2). 99% of decisions stay under 100 ms, not counting the graph (S1).
+Tests: the saved facts equal those of `cmd/trainingfacts` on a practice bank. The rules' decision, the answer and `in_review` give the same action, score and warning again through `WithModel` (R1, R16). A failed save gives an error (R2), and so does one that takes longer than its minute. 99% of decisions stay under 100 ms, not counting the graph (S1).
 
 ## Pull request 19a: `train.py` learns from given examples
 
@@ -111,11 +111,11 @@ Files: `fraudengine/train.py`, `fraudengine/given.py`, `tests/test_given.py`.
 
 This is the fraud use's training program, so it may know about fraud.
 
-- `--examples FOLDER` takes the place of `--data`, and `--out FOLDER` gets the model, or the file `failure` with the reason. In the file of examples, the first line has the names of the facts and the settings in use. Each other line has the facts of one payment and whether it was fraud.
+- `--data` stays as it is, for the practice banks. `--examples FOLDER` is a second way in, for the trainer. A call names exactly one of the two. With `--examples`, `--out FOLDER` gets the model, or the file `failure` with the reason. In the file of examples, the first line has the names of the facts and the settings in use. Each other line has the facts of one payment and whether it was fraud.
 - It uses `learn` as it is, so the practice banks train as before.
 - `requirements.txt` also fixes the version of numpy, and a new file `.python-version` that of Python.
 
-Tests: a practice bank given as examples makes the same `model.json` as `--data` does. The same file gives the same model twice. A file with a missing or broken fact is refused.
+Tests: a practice bank given as examples makes the same `model.json` as `--data` does. The same file gives the same model twice. A file with a missing or broken fact is refused, and so is a call with both ways in, or none.
 
 ## Pull request 19b: pick the examples
 
@@ -130,14 +130,14 @@ Files: `internal/logic/examples/{answers,days}.go`, `internal/repository/{answer
 | Money those accounts passed on | `SELECT` on `payments` by `payments_sent`, where `passed_on` | Once for each 1,000 accounts |
 | Refused by staff | `SELECT` on `paused_payments` with `REFUSED` | Once |
 | First and last id of a day | Two reads by `checks_by_time` | Each day |
-| Honest candidates | `SELECT` on `payment_checks` by random ids between those two | Each day, until it has its share |
+| Honest candidates | `SELECT` on `payment_checks` by random ids between those two | Each day, until it has its share or every id of the day was tried |
 | Did it go through, was it reported | `SELECT` on `payments` and `fraud_reports` for those payment ids | Each day |
 | The last check of each payment | `SELECT DISTINCT ON (payment_id)` by `checks_of_payment` | Each day |
 | The customer type of the accounts in the test | `SELECT` on `customers` by `account_id` | Once for each 1,000 accounts |
 
-About 1,000 honest payments a day are needed for training, and 50,000 a day for the test. So a run reads a small part of the table, also at one million payments a day.
+About 1,000 honest payments a day are needed for training, and 50,000 a day for the test. So a run reads a small part of the table, also at one million payments a day. The share is the most a day gives. No id is tried twice, so a quiet day gives the honest payments it has, and the reading ends.
 
-Tests, on a practice bank: the examples are exactly those the table names (R4). A reported withdrawal is fraud. A payment of a mule that did not pass money on is left out and counted. Each test payment has the customer type of the account that sent it. The same run picks the same examples again.
+Tests, on a practice bank: the examples are exactly those the table names (R4). A reported withdrawal is fraud. A payment of a mule that did not pass money on is left out and counted. Each test payment has the customer type of the account that sent it. The same run picks the same examples again. A day with fewer honest payments than its share gives all of them, and a day with none gives none.
 
 ## Pull request 20: the comparison
 
@@ -178,6 +178,8 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 
 **Late trainers.** Once a trainer has taken a run, each statement that changes the run does so only while it is still `RUNNING` with the trainer's own attempt number. That number only goes up. A trainer that changes no row stops working on the run, and starts no job.
 
+**A job started too late.** A trainer can stand still between its last `UPDATE` and the start of the job, and wake up after another trainer took the run. The place cannot see that, because it knows nothing of the database. So the trainer gives a sign of life right after it starts a job. When that changes no row, it reads the run. If the run is over or its job now has another name, nobody follows the job just started, and the trainer stops it. If the name is the same, the other trainer follows that job, and it is left alone.
+
 **What counts as a failure.** Any step fails, also picking the examples when the copy of the database cannot be reached. A trainer that takes over a silent one asks the place first:
 
 | The place says | What the trainer does |
@@ -187,7 +189,7 @@ Files: `internal/model/training/run.go`, `internal/service/training/{interfaces,
 | Failed, or not known | Counts one failure, and one failed training if the examples were already saved |
 | No answer | Asks again each minute, and counts nothing. After a day the run is `FAILED`, and the reason names the job, so that a person can stop it |
 
-**Stopping a job.** A training on the trainer's own machine stops when the trainer stops. Apart from that, a job is stopped only when its run becomes `FAILED`. The trainer first gives a sign of life. When that changes no row, or the database cannot be reached, the run may belong to another trainer, and the job is left alone. After a first or second failure of another step the job goes on, and the next attempt follows it.
+**Stopping a job.** A training on the trainer's own machine stops when the trainer is told to stop. A trainer that is killed cannot stop anything: its training then ends by itself later, or with the machine. It costs computing time only, because the next attempt gets a new name and a folder of its own. In another place, a job is stopped only when its run becomes `FAILED`, or when it was started too late. Before it stops the job of a failed run, the trainer gives a sign of life. When that changes no row, or the database cannot be reached, the run may belong to another trainer, and the job is left alone. After a first or second failure of another step the job goes on, and the next attempt follows it.
 
 **The job's name** is the run's id and the number of failed trainings, which is in `numbers`. A failure of another step does not change the name, so a finished training is not done again while the place still has its folder. Starting a job that the place already has gives that job. So a trainer that takes over finds it, and a training that failed gets a new job.
 
@@ -198,9 +200,9 @@ Tests, with two made-up uses and no fraud part in the program (R31): loans, trai
 - It is stopped at each step and finishes after a restart (R6). A trainer that comes back after its run was given to another one changes nothing. Two trainers do one run, also when the second looks right after the first took it. A trainer that crashes in its first minute does not block the run.
 - Told to stop, it gives its run back. When a newer version then trains again, the run names the newer one (R12). Three such stops do not fail the run (R32). Told to stop when its run is already side by side, it changes nothing. A save that comes after the stop changes nothing.
 - The next trainer follows a training in the other place and starts no second one, also when three trainers went silent meanwhile (R33). The run keeps the examples it started with, also when a new answer arrived in between.
-- A training that failed in the other place gets a new job. No job is left running when the run becomes `FAILED`. When another step fails, the job goes on, and one failure is counted. A late trainer that wakes up just before it starts a job changes nothing and starts none. A late trainer whose step fails does not stop the job that another one follows. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
+- A training that failed in the other place gets a new job. No job is left running when the run becomes `FAILED`. When another step fails, the job goes on, and one failure is counted. A late trainer that wakes up before its last `UPDATE` starts no job. One that wakes up after it, when the run has already failed or has a job with another name, stops the job it started. When the name is still the same, it leaves the job alone. A late trainer whose step fails does not stop the job that another one follows. A training that worked is not done again when the comparison fails, or when the trainer was silent while the job finished. A place that gives no answer for some minutes counts as nothing.
 - A run starts when the days between runs have passed, and never with 0 (R24). Going back during a run makes it compare again. A setting changed during a run counts from the next one, also when the trainer restarts in between (R17).
-- A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. The temporary folders stay until the run ends, and are then gone, after success and after failure.
+- A training on this machine that ends with another exit code is tried again, and the third time gives `FAILED` with its reason. After a trainer is killed, a training it left behind changes nothing in the next attempt. The temporary folders stay until the run ends, and are then gone, after success and after failure.
 - A planted use of a fraud part, in each of the four folders, fails the build (R30).
 - A wrong password and a wrong certificate are each counted. Five of the trainer's [signals](training.md#signals) have the right value after a run that failed, was skipped and is ready.
 
@@ -222,7 +224,7 @@ The first day is the first whole day after the run became `SIDE_BY_SIDE`. The ru
 
 | Step | Statement |
 |---|---|
-| Does the copy hold the whole day | `SELECT pg_last_xact_replay_timestamp()` where payments are read. Empty means that this is not a copy, so nothing has to be waited for |
+| Does the copy hold the whole day | `SELECT pg_last_xact_replay_timestamp()` where payments are read. It must be at least a minute after the end of the day, because a decision is saved within a minute (18b). Empty means that this is not a copy, so nothing has to be waited for |
 | The day's decisions | `SELECT` on `payment_checks` by `checks_by_time`, read in parts of 10,000 |
 | Save the day | One `UPDATE` that adds the day to `numbers`, where the run is still `SIDE_BY_SIDE` and this is the next day: the first day when none is saved, or else the day after the last saved one. Otherwise it changes no row, and the trainer reads the run again |
 | The last day is done | One `UPDATE` to `READY`, where the run is still `SIDE_BY_SIDE` and has all its days |
