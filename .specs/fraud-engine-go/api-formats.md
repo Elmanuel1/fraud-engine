@@ -34,17 +34,17 @@ An address names a thing, and the method says what happens to it. `GET` reads an
 | `GET` | `/reviews/{account_id}` | One account and its warning signs | `200` |
 | `POST` | `/reviews/{account_id}/verdicts` | Honest or mule | `201`, repeat `200` |
 | `GET` | `/paused-payments` | The paused payments, least time left first | `200` |
-| `PUT` | `/paused-payments/{payment_id}/decision` | Release or refuse it | `201`, repeat `200` |
+| `POST` | `/paused-payments/{payment_id}/decisions` | Release or refuse it | `201`, repeat `200` |
 | `GET` | `/settings-versions` | Every version of the settings, and which one is in use | `200` |
 | `POST` | `/settings-versions` | A draft of new settings | `201` |
 | `GET` | `/settings-versions/{version_id}` | One version | `200` |
-| `PUT` | `/settings-versions/{version_id}/decision` | A second person approves or rejects the draft | `201`, repeat `200` |
+| `POST` | `/settings-versions/{version_id}/decisions` | A second person approves or rejects the draft | `201`, repeat `200` |
 | `POST` | `/settings-versions/{version_id}/trials` | Try the draft on past payments | `202` |
 | `GET` | `/settings-versions/{version_id}/trials/{trial_id}` | What it would have done | `200` |
 | `GET` | `/webhooks` | The registered webhooks | `200` |
 | `POST` | `/webhooks` | Register an address | `201` |
 | `GET` | `/webhooks/{webhook_id}` | One webhook, and whether its last messages arrived | `200` |
-| `PUT` | `/webhooks/{webhook_id}/decision` | A second person approves or rejects it | `201`, repeat `200` |
+| `POST` | `/webhooks/{webhook_id}/decisions` | A second person approves or rejects it | `201`, repeat `200` |
 | `POST` | `/webhooks/{webhook_id}/test-messages` | Send a test message | `202` |
 | `POST` | `/webhooks/{webhook_id}/secrets` | A new secret. The old one works for one more day | `201` |
 | `DELETE` | `/webhooks/{webhook_id}` | Stop sending to it | `204` |
@@ -265,7 +265,7 @@ While it is being checked, `status` is `checking` and `results` has those that a
 { "account": "BOLA-01", "verdict": "honest", "on_watch": false }
 ```
 
-`PUT /paused-payments/TXN-1003/decision`
+`POST /paused-payments/TXN-1003/decisions`
 
 ```json
 { "decision": "release", "by": "Ngozi", "reason": "Ada confirmed it on the phone" }
@@ -277,7 +277,7 @@ While it is being checked, `status` is `checking` and `results` has those that a
 { "changes": { "decisions": { "hold_at": 55 } }, "by": "Ngozi", "reason": "more tricks this month" }
 ```
 
-`PUT /settings-versions/12/decision`, by a second person
+`POST /settings-versions/12/decisions`, by a second person
 
 ```json
 { "decision": "approve", "by": "Chidi", "reason": "agreed" }
