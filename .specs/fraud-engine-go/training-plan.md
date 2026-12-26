@@ -23,7 +23,7 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 | 21b The foundation | Nothing | 4 | 17, 21a |
 | 21c The fraud trainer | Nothing. The bank starts it when 24 is live | 2 | 20, 21b |
 | 22 Side by side | Nothing, for the same reason | 3 | 21c |
-| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 21c |
+| 23 Change models while running | Nothing, until a model goes live | 4 | 9b, 21c |
 | 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21c, 22, 23 |
 
 The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.
@@ -237,16 +237,18 @@ Tests: the current model beside itself never disagrees. Stopped halfway through 
 
 Files: `internal/service/training/{interfaces,live_model}.go` (watches for another live run), `internal/service/fraud_use.go`, the engine's command of task 10, `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
 
-- Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
-- A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once.
+- Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, and then changes over as below.
+- A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once. The change is made under the lock of 9b, and an older run never replaces a newer one. The id of the live run only rises, because going back adds a row.
 - The checks that new settings get from the model (L6), a new model gets from the settings.
+- **The newest settings and the newest model are tried together first.** A version also remembers the newest settings and the newest model that were loaded, even when they are not in use. When either changes, the engine tries three things in this order, under the lock, and takes the first that fits: the newest settings with the newest model, then the one that has just come with the other one in use, then what is in use already. When the newest two are not both in use, it writes one `ERROR` for that change. Until the next change, two copies can then use different pairs, because each keeps what it had.
+- For example, settings 7 go live and do not fit the model in use, so the engine stays on settings 6. Then the model that learned with 7 goes live. It does not fit 6, but the two new ones fit each other, so both are used from the next payment on. It works the same when the model comes first.
 
 | Step | Statement |
 |---|---|
 | Which model is live, each minute | `SELECT id` where `LIVE`, by `one_live_model` |
 | Load it | `SELECT model` by id |
 
-Tests: payments go on during the change, and each uses one model (R9). A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
+Tests: payments go on during the change, and each uses one model (R9). Settings and a model that change at the same moment, and fit each other, are both in use afterwards, in either order. That holds too when each fits only the other, and not what was in use before. A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
 
 ## Pull request 24: the Staff API's five calls, and going live
 
@@ -257,14 +259,14 @@ Files: the commands of the engine and the Staff API, `internal/controller/traini
 | Train now | `INSERT ... ON CONFLICT DO NOTHING` of a `WAITING` run, on `one_active_run`. When it adds no row, `SELECT` the id of the active run for the `409` |
 | A repeat, before each decision and each going back | `SELECT` this run, or the live run. The same decision already saved, or that model already in use, gives `200` and changes nothing |
 | List, and one run | One `SELECT`, without the model's text |
-| Use it | The model is loaded and checked first. Then `SELECT` this run `FOR UPDATE` where it is `READY`, `UPDATE` the live run to `REPLACED`, and `UPDATE` this one to `LIVE` |
+| Use it | The model is loaded and checked first, with the settings that are live in the database, also when this copy could not use them yet. Then `SELECT` this run `FOR UPDATE` where it is `READY`, `UPDATE` the live run to `REPLACED`, and `UPDATE` this one to `LIVE` |
 | By itself, each minute, when the setting says so | `SELECT` a `READY` run. Then the same, with `SETTING` as `decided_by`, the time, and a fixed note |
 | Refuse | `UPDATE` to `REJECTED` where it is `SIDE_BY_SIDE` or `READY` |
-| Go back, to a `REPLACED` run or the start | `SELECT` the active run `FOR UPDATE`, and `UPDATE` it to `REJECTED` when it is side by side or ready. `UPDATE` the live run to `REPLACED`. `INSERT` the `ROLLBACK` run as `LIVE`, with the id of the run it came from in `numbers` |
+| Go back, to a `REPLACED` run or the start | The earlier model is checked in the same way first (R22). `SELECT` the active run `FOR UPDATE`, and `UPDATE` it to `REJECTED` when it is side by side or ready. `UPDATE` the live run to `REPLACED`. `INSERT` the `ROLLBACK` run as `LIVE`, with the id of the run it came from in `numbers` |
 
 Every transaction takes the active run first and the live run second, so two of them never wait for each other. When a call is not a repeat and the run is not in the expected state, nothing changes. The call reads the run once more, so that the same decision sent twice at once still gets `200`, and otherwise answers `409`.
 
-Tests: "train now" gets `409` with the address of the active run, in each of its four states (R3). With `person`, a ready model waits (R28). With `by_itself`, three engine copies put it live once (R8). Two people who use and refuse it at once get one result. A model that cannot be loaded does not go live (R22). Going back refuses the new model that is ready (R20). Going back to a run that was refused, not better or ready is refused (R27). Nobody can give the name `SETTING`. The groups are in the answer (R19). A repeated decision or going back gives `200`, also when both arrive at once, and the opposite decision gives `409`. The model of each made-up use goes live and back (R31).
+Tests: "train now" gets `409` with the address of the active run, in each of its four states (R3). With `person`, a ready model waits (R28). With `by_itself`, three engine copies put it live once (R8). Two people who use and refuse it at once get one result. A model that cannot be loaded, or does not fit the live settings, does not go live, also when going back (R22). Going back refuses the new model that is ready (R20). Going back to a run that was refused, not better or ready is refused (R27). Nobody can give the name `SETTING`. The groups are in the answer (R19). A repeated decision or going back gives `200`, also when both arrive at once, and the opposite decision gives `409`. The model of each made-up use goes live and back (R31).
 
 ## What goes away
 
