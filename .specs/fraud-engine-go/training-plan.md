@@ -238,7 +238,7 @@ Tests: the current model beside itself never disagrees. Stopped halfway through 
 Files: `internal/service/training/{interfaces,live_model}.go` (watches for another live run), `internal/service/fraud_use.go`, the engine's command of task 10, `internal/service/{settings_in_use,model_in_use,services}.go`, `internal/repository/training/runs.go`, the metrics file of task 10, their tests.
 
 - Every minute, each copy reads the id of the live run. When it is another one, it loads the model in the background, checks it against the settings in use, and then changes over.
-- A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once.
+- A payment takes the model and the settings together at its beginning and keeps them to its end. Task 9 makes this safe for many payments at once. The change is made under the lock of 9b, from the settings in use at that moment, and an older run never replaces a newer one. The id of the live run only rises, because going back adds a row.
 - The checks that new settings get from the model (L6), a new model gets from the settings.
 
 | Step | Statement |
@@ -246,7 +246,7 @@ Files: `internal/service/training/{interfaces,live_model}.go` (watches for anoth
 | Which model is live, each minute | `SELECT id` where `LIVE`, by `one_live_model` |
 | Load it | `SELECT model` by id |
 
-Tests: payments go on during the change, and each uses one model (R9). A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
+Tests: payments go on during the change, and each uses one model (R9). Settings and a model that change at the same moment are both in use afterwards. A broken model leaves the current one in use, with one `ERROR` (R10). A restart keeps the live one. Going back to the start works with a file and with the rules alone (R14). The metrics name the model in use, and the share of payments stopped for each model.
 
 ## Pull request 24: the Staff API's five calls, and going live
 

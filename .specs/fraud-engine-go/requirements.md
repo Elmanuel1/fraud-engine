@@ -37,7 +37,7 @@ Planned in [many-payments-plan.md](many-payments-plan.md).
 | M14 | When one engine works on several payments at the same time, it shall give the same decisions, facts and cases as one after another, for payments that share no account, phone or owner. | 9a, 9d |
 | M15 | While payments by one payer wait to be saved, they shall together hold at most one database connection of each engine. | 9c |
 | M16 | When the same payment is saved twice at the same time, both calls shall go by what was saved. | 9c |
-| M17 | If a payment is reported while the engine connects its accounts in the graph, then the engine shall leave no connection, unless the payer is a suspect. | 9c |
+| M17 | If a payment is reported while the engine connects its accounts in the graph, then the engine shall leave no connection, unless the payer is a suspect or passed money on to the same account again after the report. | 9c |
 
 ## Putting settings in use
 
