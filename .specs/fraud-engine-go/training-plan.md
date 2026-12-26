@@ -23,7 +23,7 @@ Tasks 9 to 16 are in [services.md](services.md#tasks).
 | 21b The foundation | Nothing | 4 | 17, 21a |
 | 21c The fraud trainer | Nothing. The bank starts it when 24 is live | 2 | 20, 21b |
 | 22 Side by side | Nothing, for the same reason | 3 | 21c |
-| 23 Change models while running | Nothing, until a model goes live | 4 | 9, 21c |
+| 23 Change models while running | Nothing, until a model goes live | 4 | 9b, 21c |
 | 24 The Staff API's five calls, and going live | Training runs on its schedule. Staff can train now, use or refuse a model, and go back | 4 | 13, 21c, 22, 23 |
 
 The size compares the pull requests with each other, and 4 is the most one may have. Each pull request can be live on its own. File names follow [the folders](plan.md#the-folders), and no file passes 200 lines. Paths are inside `engine-go/` unless they start with `fraudengine/`. Tasks 9 to 13 change the code first, so the file list is checked again when a task starts.

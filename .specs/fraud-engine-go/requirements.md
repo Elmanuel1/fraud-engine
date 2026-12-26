@@ -27,6 +27,18 @@ Terms are in [decisions.md](decisions.md#terms). The percentages are settings; t
 | M11 | When a payment goes through, the engine shall save its chain length: one more than the longest payment it passes on, or 1. | 3 |
 | M12 | The engine shall write a payment to the graph only when it passes money on quickly. | 5 |
 
+## Many payments at once
+
+Planned in [many-payments-plan.md](many-payments-plan.md).
+
+| ID | Requirement | Task |
+|---|---|---|
+| M13 | While the engine works on a payment, it shall use one version of the settings and the model from beginning to end. | 9b |
+| M14 | When one engine works on several payments at the same time, it shall give the same decisions, facts and cases as one after another, for payments that share no account, phone or owner. | 9a, 9d |
+| M15 | While payments by one payer wait to be saved, they shall together hold at most one database connection of each engine. | 9c |
+| M16 | When the same payment is saved twice at the same time, both calls shall go by what was saved. | 9c |
+| M17 | If a payment is reported while the engine repeats its connection in the graph, then the engine shall leave no connection, unless the payer is a suspect. | 9c |
+
 ## The model
 
 | ID | Requirement | Task |
@@ -66,19 +78,21 @@ Terms are in [decisions.md](decisions.md#terms). The percentages are settings; t
 |---|---|---|
 | S1 | The engine shall decide 99% of payments in under 100 ms on the largest recorded bank, leaving out the time spent in the graph. | 5, 8 |
 | S2 | The engine shall read at most 1,000 payments in each direction for one account's recent history. | 6 |
+| S3 | While one engine works on 8 payments at the same time, it shall decide 99% of payments in under 100 ms on the largest recorded bank, leaving out the time spent in the graph. | 9d |
 
 ## Patterns used
 
 | Pattern | IDs |
 |---|---|
 | Always | M1, M7, M12, L1, L2, L5, D8, T1, T2, S1, S2 |
-| When | M2, M3, M6, M8, M10, M11, L7, D1 to D7 |
-| If, then | M4, M5, M9, L3, L6, T3 |
+| While | M13, M15, S3 |
+| When | M2, M3, M6, M8, M10, M11, M14, M16, L7, D1 to D7 |
+| If, then | M4, M5, M9, M17, L3, L6, T3 |
 | Where | L4 |
 
 ## Build order
 
-Task 1, then 2 to 5, then 6 to 8. Tasks 2 to 5 do not need task 1.
+Task 1, then 2 to 5, then 6 to 8. Tasks 2 to 5 do not need task 1. Task 9 comes after task 8, as 9a to 9d.
 
 ## Out of scope
 

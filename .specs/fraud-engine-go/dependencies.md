@@ -86,6 +86,7 @@ Read on 2026-12-25.
 | P21 | Edge case | Ids are given out before the transaction ends, and "transaction aborts or database crashes can result in gaps". So side by side counts whole days and not from the last id, and a random id may have no row. | [Sequences](https://www.postgresql.org/docs/17/functions-sequence.html) | ✅ |
 | P22 | Limit | A row wider than about 2 kB is compressed or moved aside, and one value holds up to 1 GB. A model is 6.2 MB. | [TOAST](https://www.postgresql.org/docs/17/storage-toast.html) | ✅ |
 | P23 | Scale | "It is not possible to turn a regular table into a partitioned table", but a regular table can be added as one part of a new divided table. `payment_checks` can therefore start as one table. | [Partitioning](https://www.postgresql.org/docs/17/ddl-partitioning.html) | ✅ |
+| P24 | Concurrency | In the usual mode, "two successive SELECT commands can see different data, even though they are within a single transaction". So reads of one check can differ by a payment that was saved in between. | [Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED), read 2026-12-25 | ✅ |
 
 ## pgx v5.13 (Go's PostgreSQL client)
 
@@ -94,6 +95,8 @@ Read on 2026-12-25.
 | G1 | Concurrency | One connection is "not concurrency safe"; `pgxpool` is. Every repository takes a pool. | [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5) | ✅ |
 | G2 | Speed | A `Batch` bundles queries "to avoid unnecessary network round trips". | Same page | ✅ |
 | G3 | Failure mode | Batched queries "are run in an implicit transaction unless explicit transaction control statements are executed", so one failure undoes all. | Same page | ✅ |
+| G4 | Limit | `MaxConns` is the largest number of connections: "The default is the greater of 4 or runtime.NumCPU()". `pool_max_conns` in the database address sets it. | [pgxpool](https://pkg.go.dev/github.com/jackc/pgx/v5/pgxpool#Config), read 2026-12-25 | ✅ |
+| G5 | Failure mode | The page names no time limit for getting a connection from a full pool. A call waits until its context ends, so every call needs a time limit. | Same page and [Acquire](https://pkg.go.dev/github.com/jackc/pgx/v5/pgxpool#Pool.Acquire), read 2026-12-25 | ✅ |
 
 ## scikit-learn 1.10
 
@@ -119,6 +122,10 @@ Read on 2026-12-25.
 | L2 | Edge case | `math` "does not guarantee bit-identical results across architectures". `math.Log1p` differed from Python in 12,591 of 2,000,000 values by one last digit, and in 0 after rounding to float32. | [math](https://pkg.go.dev/math). Probe | ✅ |
 | L3 | Failure mode | `encoding/json` ignores unknown names unless `DisallowUnknownFields` is set. The page does not cover missing names, so the loader checks for them. | [encoding/json](https://pkg.go.dev/encoding/json) | ✅ |
 | L4 | Failure mode | `exec.CommandContext` stops a program it started when the context ends, by calling its `Kill`. The trainer starts `train.py` this way, so stopping the trainer leaves no training behind. | [os/exec](https://pkg.go.dev/os/exec#CommandContext), read 2026-12-25 | ✅ |
+| L5 | Concurrency | "Programs that modify data being simultaneously accessed by multiple goroutines must serialize such access." | [Go memory model](https://go.dev/ref/mem), read 2026-12-25 | ✅ |
+| L6 | Behaviour | `sync/atomic` shows how a stored value serves for "periodic program config updates and propagation of the changes to worker goroutines". | [Example (Config)](https://pkg.go.dev/sync/atomic#example-Value-Config), read 2026-12-25 | ✅ |
+| L7 | Edge case | Many goroutines may read one map at once as long as none changes it. The settings, the rules and the model hold maps and lists that nothing changes after loading. | [Go FAQ](https://go.dev/doc/faq#atomic_maps), read 2026-12-25. Two readings of the code | ✅ |
+| L8 | Limit | The race detector "only finds races that happen at runtime". Memory "may increase by 5-10x and execution time by 2-20x". So it runs in the tests, with tests that make parallel calls, and not in the bank's engine. | [Race detector](https://go.dev/doc/articles/race_detector), read 2026-12-25 | ✅ |
 
 ## LadybugDB, through `GraphDatabase`
 
@@ -128,6 +135,9 @@ The production graph service is not chosen (U4), so its limits and restarts have
 |---|---|---|---|---|
 | D1 | Speed | Without the in-memory list of connected accounts, 98,162 payments gave the same answers and took 113 s instead of 66 s, about 0.5 ms more for each payment. | Probe on bank `w9001_0.3` | ✅ |
 | D2 | Retries | `MERGE` adds a node or edge only when it is missing. Every edge this plan keeps uses it. | `engine-go/internal/repository/graph.go` | ✅ |
+| D3 | Concurrency | The library's header calls each connection thread-safe. A prepared query keeps the values put into it, so two callers of one prepared query can mix up their accounts. | `lbug.h` 0.22.3, and `connection.go` of go-ladybug 0.17.0 | ✅ |
+| D4 | Failure mode | "At any point in time, there can be multiple read transactions but only one write transaction". A second one is not made to wait: it gets the error "Cannot start a new write transaction in the system". With 8 connections adding at once, 909 of 1,200 additions failed. One at a time, none did. | [Transactions](https://docs.ladybugdb.com/cypher/transaction/), read 2026-12-25. Probe | ✅ |
+| D5 | Speed | With one thread, as the engine sets it, 1,200 reads took 74 ms on one connection and 76 ms on eight. With eight threads, 83 ms and 50 ms. | Probe on one Mac | ✅ |
 
 ## Compared and not used
 

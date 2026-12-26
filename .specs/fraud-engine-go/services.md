@@ -73,7 +73,7 @@ Before the second person approves new settings, they can see what those settings
 
 | # | Task | Proof |
 |---|---|---|
-| 9 | **The engine handles many requests at once.** Today one engine takes one at a time | Parallel requests give the same decisions as one after another. Speed is measured |
+| 9 | **The engine handles many requests at once.** Today one engine takes one at a time | Parallel requests give the same decisions as one after another. Speed is measured. Planned in [many-payments-plan.md](many-payments-plan.md) |
 | 10 | **The engine as a private service**, with its health check, metrics and the clock that cancels late paused payments | It starts, stops without losing a payment, and refuses a caller it does not know |
 | 11 | **Payments API, fast path**, with [values that are not known](api-formats.md#values-that-are-not-known). The engine has no "not known" for a balance today: it would read it as zero and warn that the payment empties the account | A slow or missing engine never lets a payment go. Repeats are safe. A missing balance or phone gives no warning sign of its own |
 | 12 | **Payments API, batch path** | A large batch leaves the fast path's speed unchanged. A restart halfway loses no payment |
@@ -84,7 +84,7 @@ Before the second person approves new settings, they can see what those settings
 
 The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13.
 
-The code is audited and the tasks are planned in detail just before task 9, because tasks 5 to 8 change the engine first.
+Each task is planned in detail just before it is built, because the tasks before it change the code. Task 9 has its plan.
 
 ## To decide before building
 
