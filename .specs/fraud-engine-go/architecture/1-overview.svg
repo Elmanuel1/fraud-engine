@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" role="img" font-family="Helvetica, Arial, sans-serif">
+<title>Overview: who uses the fraud system</title><desc>Ada pays Bola in the bank app, which asks the fraud system. Chidi works in the admin portal, which calls the fraud system. The fraud system sends metrics to the metrics collector of the bank.</desc>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3B4552"/></marker></defs>
+<rect width="920" height="400" fill="#FFFFFF"/>
+<rect x="20" y="40" width="150" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
+<text x="95.0" y="71.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Ada</text>
+<text x="95.0" y="90.0" text-anchor="middle" font-size="13" fill="#3B4552">customer</text>
+<rect x="20" y="190" width="150" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
+<text x="95.0" y="221.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Chidi</text>
+<text x="95.0" y="240.0" text-anchor="middle" font-size="13" fill="#3B4552">bank staff</text>
+<rect x="280" y="40" width="170" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
+<text x="365.0" y="80.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">The bank&#x27;s app</text>
+<rect x="280" y="190" width="170" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
+<text x="365.0" y="230.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Admin portal</text>
+<rect x="700" y="40" width="200" height="220" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
+<text x="800.0" y="146.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Fraud system</text>
+<text x="800.0" y="165.0" text-anchor="middle" font-size="13" fill="#3B4552">decides, trains its model</text>
+<rect x="700" y="330" width="200" height="56" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
+<text x="800.0" y="354.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Metrics collector</text>
+<text x="800.0" y="373.0" text-anchor="middle" font-size="13" fill="#3B4552">of the bank</text>
+<path d="M170 75 L280 75" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M170 225 L280 225" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M450 62 L700 62" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M700 90 L450 90" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M450 212 L700 212" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M700 240 L450 240" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M800 260 L800 330" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
+<rect x="192" y="50" width="66" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="225" y="63" text-anchor="middle" font-size="12.5" fill="#1D2530">pays Bola</text>
+<rect x="208" y="200" width="34" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="225" y="213" text-anchor="middle" font-size="12.5" fill="#1D2530">uses</text>
+<rect x="549" y="38" width="53" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="575" y="51" text-anchor="middle" font-size="12.5" fill="#1D2530">payment</text>
+<rect x="510" y="97" width="130" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="575" y="110" text-anchor="middle" font-size="12.5" fill="#1D2530">allow, warn or stop</text>
+<rect x="465" y="188" width="219" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="575" y="201" text-anchor="middle" font-size="12.5" fill="#1D2530">answers, settings, training calls</text>
+<rect x="504" y="247" width="142" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="575" y="260" text-anchor="middle" font-size="12.5" fill="#1D2530">numbers of each model</text>
+<rect x="774" y="286.0" width="53" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="800.0" y="299.0" text-anchor="middle" font-size="12.5" fill="#1D2530">metrics</text>
+</svg>

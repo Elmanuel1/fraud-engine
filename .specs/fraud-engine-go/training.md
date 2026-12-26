@@ -49,95 +49,19 @@ Three drawings, each closer than the one before, as in the [C4 model](https://c4
 
 **1. Overview: who uses the system**
 
-```mermaid
-flowchart LR
-  ada["Ada<br/>customer"] -->|"pays Bola"| bank["The bank's app"]
-  bank -->|"payment"| system["Fraud system<br/>decides, and trains its model"]
-  system -->|"allow, warn or stop"| bank
-  chidi["Chidi<br/>bank staff"] -->|"answers, settings, train now, use a model"| portal["Admin portal"]
-  portal -->|"the same, through its own server"| system
-  system -->|"numbers of each model"| portal
-  system -->|"metrics"| metrics["The bank's metrics collector"]
-```
+![Ada pays Bola in the bank's app, which asks the fraud system. Chidi uses the admin portal, which calls the fraud system. The system sends metrics to the bank's collector.](architecture/1-overview.svg)
 
 **2. Programs: two uses of the same code**
 
-The middle is the code that both uses share. They are two installations, and each runs its own copy of the middle with a database of its own. The language model is an example that is not built.
+The middle is the code that both uses share. They are two installations, and each runs its own copy of the middle with a database of its own. The two database boxes of one installation are the same database. The language model is an example that is not built.
 
-```mermaid
-flowchart TD
-  subgraph ml["Classic ML: fraud"]
-    engine["Fraud engine"]
-    facts[("Decisions, facts,<br/>reports, answers")]
-    graphs["Graph service"]
-    fraud["Fraud plug-in"]
-    machine["One machine<br/>runs the training program"]
-  end
-  subgraph shared["Shared code"]
-    calls["Training calls<br/>of the Staff API"]
-    runs[("Runs and<br/>the live model")]
-    trainer["Trainer"]
-  end
-  subgraph llm["LLM: example, not built"]
-    assistant["Assistant"]
-    questions[("Questions and<br/>good answers")]
-    language["Language plug-in"]
-    cluster["GPU cluster<br/>runs the training program"]
-    files[("File store<br/>model files")]
-  end
-  engine -->|"each decision"| facts
-  engine <-->|"shared phones and accounts"| graphs
-  facts -->|"past payments"| fraud
-  fraud -->|"examples, what better means"| trainer
-  calls <-->|"train now, use, go back"| runs
-  trainer <-->|"take a run, save its result"| runs
-  runs -->|"live model"| engine
-  trainer <-->|"job, new model"| machine
-  assistant -->|"each question"| questions
-  questions -->|"past questions"| language
-  language -->|"examples, what better means"| trainer
-  runs -->|"address of the live model"| assistant
-  trainer <-->|"job, address of the new model"| cluster
-  cluster -->|"new model"| files
-  files -->|"live model"| assistant
-```
+![Three lanes. Classic ML: fraud engine, database, fraud plug-in, one machine, graph service. Shared code: training calls, runs and live model, trainer. LLM, not built: assistant, database, language plug-in, GPU cluster, file store.](architecture/2-programs.svg)
 
 **3. Inside the trainer**
 
-Another use swaps the parts marked "swap". The rest stays the same, except that a use whose "better" is a score does not need the counting.
+Green is the foundation, and orange is what each use swaps. Another use also says where its settings are kept. A use whose "better" is a score does not need the counting.
 
-```mermaid
-flowchart TD
-  main[("Main database")]
-  copy[("Database copy")]
-  subgraph trainer["Trainer"]
-    store["Run store"]
-    settings["Settings"]
-    control["Run control<br/>when to start, try again, stop"]
-    steps["Steps<br/>pick, train, compare"]
-    days["Side by side<br/>one day at a time"]
-    plugin["Swap: fraud plug-in<br/>examples, what better means"]
-    counting["Counting<br/>right and wrong"]
-    place["Swap: place<br/>this machine"]
-    signals["Metrics"]
-  end
-  program["Swap: training program"]
-  collector["The bank's metrics collector"]
-  main <-->|"runs and models"| store
-  main -->|"values that staff chose"| settings
-  copy -->|"payments and answers"| plugin
-  settings -->|"schedule and limits"| control
-  store <-->|"take, save"| control
-  control -->|"start a run"| steps
-  control -->|"check a day"| days
-  steps <-->|"examples, comparison"| plugin
-  days <-->|"payments of a day"| plugin
-  plugin <-->|"answers of both models"| counting
-  steps <-->|"job, state"| place
-  place <-->|"examples in, model out"| program
-  control -->|"results and times"| signals
-  signals -->|"OTLP"| collector
-```
+![Inside the trainer: run store, settings, run control, steps, side by side, counting and metrics belong to the foundation. The fraud plug-in, the place and the training program are swapped by each use.](architecture/3-trainer.svg)
 
 | Part | Its one job |
 |---|---|
