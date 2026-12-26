@@ -24,7 +24,7 @@
 <rect x="375" y="330" width="210" height="60" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
 <text x="480.0" y="356.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Steps</text>
 <text x="480.0" y="375.0" text-anchor="middle" font-size="13" fill="#3B4552">pick, train, compare</text>
-<rect x="690" y="330" width="210" height="60" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
+<rect x="690" y="330" width="210" height="60" rx="8" fill="#DCE9F8" stroke="#2F6DAE"/>
 <text x="795.0" y="356.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Counting</text>
 <text x="795.0" y="375.0" text-anchor="middle" font-size="13" fill="#3B4552">right and wrong</text>
 <rect x="60" y="510" width="210" height="60" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
@@ -55,12 +55,15 @@
 <path d="M130 390 L130 510" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
 <path d="M165 570 L165 680" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)"/>
 <path d="M480 570 L480 680" fill="none" stroke="#3B4552" stroke-width="1.5" marker-end="url(#m)" marker-start="url(#m)"/>
-<rect x="690" y="686" width="24" height="20" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
-<text x="702.0" y="701.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530"></text>
-<text x="800" y="701" text-anchor="middle" font-size="13" fill="#3B4552">the foundation</text>
-<rect x="690" y="714" width="24" height="20" rx="8" fill="#FCE5DB" stroke="#B5502B"/>
-<text x="702.0" y="729.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530"></text>
-<text x="800" y="729" text-anchor="middle" font-size="13" fill="#3B4552">what each use swaps</text>
+<rect x="690" y="672" width="24" height="20" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>
+<text x="702.0" y="687.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530"></text>
+<text x="724" y="687" font-size="13" fill="#3B4552">the foundation</text>
+<rect x="690" y="700" width="24" height="20" rx="8" fill="#FCE5DB" stroke="#B5502B"/>
+<text x="702.0" y="715.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530"></text>
+<text x="724" y="715" font-size="13" fill="#3B4552">what each use swaps</text>
+<rect x="690" y="728" width="24" height="20" rx="8" fill="#DCE9F8" stroke="#2F6DAE"/>
+<text x="702.0" y="743.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530"></text>
+<text x="724" y="743" font-size="13" fill="#3B4552">shared, for yes or no answers</text>
 <rect x="113" y="101" width="104" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="165" y="114" text-anchor="middle" font-size="12.5" fill="#1D2530">runs and models</text>
 <rect x="457" y="101" width="46" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="480" y="114" text-anchor="middle" font-size="12.5" fill="#1D2530">values</text>
 <rect x="727" y="101" width="136" height="18" rx="3" fill="#FFFFFF" fill-opacity=".92"/><text x="795" y="114" text-anchor="middle" font-size="12.5" fill="#1D2530">payments and answers</text>

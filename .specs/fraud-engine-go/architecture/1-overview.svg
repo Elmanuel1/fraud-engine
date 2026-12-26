@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" role="img" font-family="Helvetica, Arial, sans-serif">
-<title>Overview: who uses the fraud system</title><desc>Ada pays Bola in the bank app, which asks the fraud system. Chidi works in the admin portal, which calls the fraud system. The fraud system sends metrics to the metrics collector of the bank.</desc>
+<title>Overview: who uses the fraud system</title><desc>Ada pays Bola. The payment system of the bank asks the fraud system. Chidi works in the admin portal, which calls the fraud system. The fraud system sends metrics to the metrics collector of the bank.</desc>
 <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3B4552"/></marker></defs>
 <rect width="920" height="400" fill="#FFFFFF"/>
 <rect x="20" y="40" width="150" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
@@ -9,7 +9,8 @@
 <text x="95.0" y="221.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Chidi</text>
 <text x="95.0" y="240.0" text-anchor="middle" font-size="13" fill="#3B4552">bank staff</text>
 <rect x="280" y="40" width="170" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
-<text x="365.0" y="80.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">The bank&#x27;s app</text>
+<text x="365.0" y="71.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Payment system</text>
+<text x="365.0" y="90.0" text-anchor="middle" font-size="13" fill="#3B4552">of the bank</text>
 <rect x="280" y="190" width="170" height="70" rx="8" fill="#EEF1F4" stroke="#5F6B7A"/>
 <text x="365.0" y="230.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Admin portal</text>
 <rect x="700" y="40" width="200" height="220" rx="8" fill="#D8F1EA" stroke="#0F7B65"/>

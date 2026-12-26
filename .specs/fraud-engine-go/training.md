@@ -49,19 +49,19 @@ Three drawings, each closer than the one before, as in the [C4 model](https://c4
 
 **1. Overview: who uses the system**
 
-![Ada pays Bola in the bank's app, which asks the fraud system. Chidi uses the admin portal, which calls the fraud system. The system sends metrics to the bank's collector.](architecture/1-overview.svg)
+![Ada pays Bola. The bank's payment system asks the fraud system. Chidi uses the admin portal, which calls the fraud system. The system sends metrics to the bank's collector.](architecture/1-overview.svg)
 
 **2. Programs: two uses of the same code**
 
-The middle is the code that both uses share. They are two installations, and each runs its own copy of the middle with a database of its own. The two database boxes of one installation are the same database. The language model is an example that is not built.
+The middle is the code that both uses share. They are two installations, and each runs its own copy of the middle with a database of its own. The two database boxes of one installation are the same database. The training calls run inside the fraud engine. Staff reach them through the Staff API, which never opens the database itself. The language model is an example that is not built.
 
 ![Three lanes. Classic ML: fraud engine, database, fraud plug-in, one machine, graph service. Shared code: training calls, runs and live model, trainer. LLM, not built: assistant, database, language plug-in, GPU cluster, file store.](architecture/2-programs.svg)
 
 **3. Inside the trainer**
 
-Green is the foundation, and orange is what each use swaps. Another use also says where its settings are kept. A use whose "better" is a score does not need the counting.
+Green is the foundation, and orange is what each use swaps. Blue is not part of the foundation, but any use with "yes" or "no" answers can take it. Another use also says where its settings are kept.
 
-![Inside the trainer: run store, settings, run control, steps, side by side, counting and metrics belong to the foundation. The fraud plug-in, the place and the training program are swapped by each use.](architecture/3-trainer.svg)
+![Inside the trainer: run store, settings, run control, steps, side by side and metrics belong to the foundation. Counting is shared by uses with yes or no answers. The fraud plug-in, the place and the training program are swapped by each use.](architecture/3-trainer.svg)
 
 | Part | Its one job |
 |---|---|

@@ -13,7 +13,7 @@
 <text x="165.0" y="105.0" text-anchor="middle" font-size="13" fill="#3B4552">rules and live model</text>
 <rect x="395" y="60" width="210" height="60" rx="8" fill="#FFFFFF" stroke="#5F6B7A"/>
 <text x="500.0" y="86.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Training calls</text>
-<text x="500.0" y="105.0" text-anchor="middle" font-size="13" fill="#3B4552">part of the Staff API</text>
+<text x="500.0" y="105.0" text-anchor="middle" font-size="13" fill="#3B4552">in the engine or assistant</text>
 <rect x="730" y="60" width="210" height="60" rx="8" fill="#FFFFFF" stroke="#5F6B7A"/>
 <text x="835.0" y="86.0" text-anchor="middle" font-size="15" font-weight="700" fill="#1D2530">Assistant</text>
 <text x="835.0" y="105.0" text-anchor="middle" font-size="13" fill="#3B4552">answers with the live model</text>
