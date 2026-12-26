@@ -43,34 +43,113 @@ The process is the same whatever is trained: pick the examples, train, compare, 
 | Side by side | Counts each day once, for the days set | What to count for a day | Payments stopped, warned about and let go | Both models' answers to yesterday's questions |
 | Go live, go back | One live model, by a person or by itself | How the running program loads a model | The engine reads the JSON file | The program that answers loads the files from their address |
 
-The two uses side by side. The parts marked "foundation" are the same in both. They are two installations, each with a database of its own.
+### The architecture
 
-**Fraud model**
+Three drawings, each closer than the one before, as in the [C4 model](https://c4model.com). Each arrow says what it carries.
+
+**1. Overview: who uses the system**
+
+```mermaid
+flowchart LR
+  ada["Ada<br/>customer"] -->|"pays Bola"| bank["The bank's app"]
+  bank -->|"payment"| system["Fraud system<br/>decides, and trains its model"]
+  system -->|"allow, warn or stop"| bank
+  chidi["Chidi<br/>bank staff"] -->|"answers, settings, train now, use a model"| portal["Admin portal"]
+  portal -->|"the same, through its own server"| system
+  system -->|"numbers of each model"| portal
+  system -->|"metrics"| metrics["The bank's metrics collector"]
+```
+
+**2. Programs: two uses of the same code**
+
+The middle is the code that both uses share. They are two installations, and each runs its own copy of the middle with a database of its own. The language model is an example that is not built.
 
 ```mermaid
 flowchart TD
-  engine["Fraud engine<br/>uses the model on Ada's payment"] <--> runs[("Foundation: runs<br/>with the model, 6 MB")]
-  engine --> examples[("Payments, facts<br/>and fraud reports")]
-  staff["Foundation: training calls"] <--> runs
-  examples --> use["Fraud use<br/>better: more payments right"]
-  use --> trainer["Foundation: trainer<br/>pick, train, compare, side by side"]
-  runs <--> trainer
-  trainer --> place["One machine<br/>runs train.py"]
+  subgraph ml["Classic ML: fraud"]
+    engine["Fraud engine"]
+    facts[("Decisions, facts,<br/>reports, answers")]
+    graphs["Graph service"]
+    fraud["Fraud plug-in"]
+    machine["One machine<br/>runs the training program"]
+  end
+  subgraph shared["Shared code"]
+    calls["Training calls<br/>of the Staff API"]
+    runs[("Runs and<br/>the live model")]
+    trainer["Trainer"]
+  end
+  subgraph llm["LLM: example, not built"]
+    assistant["Assistant"]
+    questions[("Questions and<br/>good answers")]
+    language["Language plug-in"]
+    cluster["GPU cluster<br/>runs the training program"]
+    files[("File store<br/>model files")]
+  end
+  engine -->|"each decision"| facts
+  engine <-->|"shared phones and accounts"| graphs
+  facts -->|"past payments"| fraud
+  fraud -->|"examples, what better means"| trainer
+  calls <-->|"train now, use, go back"| runs
+  trainer <-->|"take a run, save its result"| runs
+  runs -->|"live model"| engine
+  trainer <-->|"job, new model"| machine
+  assistant -->|"each question"| questions
+  questions -->|"past questions"| language
+  language -->|"examples, what better means"| trainer
+  runs -->|"address of the live model"| assistant
+  trainer <-->|"job, address of the new model"| cluster
+  cluster -->|"new model"| files
+  files -->|"live model"| assistant
 ```
 
-**Language model, an example that is not built**
+**3. Inside the trainer**
+
+Another use swaps the parts marked "swap". The rest stays the same, except that a use whose "better" is a score does not need the counting.
 
 ```mermaid
 flowchart TD
-  assistant["Assistant<br/>uses the model on Ada's question"] <--> runs[("Foundation: runs<br/>with the model's address")]
-  staff["Foundation: training calls"] <--> runs
-  examples[("Questions with<br/>good answers")] --> use["Language use<br/>better: a higher score on a test"]
-  use --> trainer["Foundation: trainer<br/>pick, train, compare, side by side"]
-  runs <--> trainer
-  trainer --> place["GPU cluster<br/>runs a post-training program"]
-  place --> files[("File store<br/>the model's files, many gigabytes")]
-  files --> assistant
+  main[("Main database")]
+  copy[("Database copy")]
+  subgraph trainer["Trainer"]
+    store["Run store"]
+    settings["Settings"]
+    control["Run control<br/>when to start, try again, stop"]
+    steps["Steps<br/>pick, train, compare"]
+    days["Side by side<br/>one day at a time"]
+    plugin["Swap: fraud plug-in<br/>examples, what better means"]
+    counting["Counting<br/>right and wrong"]
+    place["Swap: place<br/>this machine"]
+    signals["Metrics"]
+  end
+  program["Swap: training program"]
+  collector["The bank's metrics collector"]
+  main <-->|"runs and models"| store
+  main -->|"values that staff chose"| settings
+  copy -->|"payments and answers"| plugin
+  settings -->|"schedule and limits"| control
+  store <-->|"take, save"| control
+  control -->|"start a run"| steps
+  control -->|"check a day"| days
+  steps <-->|"examples, comparison"| plugin
+  days <-->|"payments of a day"| plugin
+  plugin <-->|"answers of both models"| counting
+  steps <-->|"job, state"| place
+  place <-->|"examples in, model out"| program
+  control -->|"results and times"| signals
+  signals -->|"OTLP"| collector
 ```
+
+| Part | Its one job |
+|---|---|
+| Run control | Decides when a run starts, is tried again, or stops |
+| Steps | Does one run in order: pick, train, compare |
+| Run store | Reads and saves runs and models |
+| Settings | Reads the values that staff chose |
+| Fraud plug-in | Picks the examples, and says what "better" means |
+| Counting | Counts right and wrong answers |
+| Place | Starts, watches and stops the training |
+| Side by side | Checks the new model on each day's payments |
+| Metrics | Reports how it is going |
 
 **The training program.** It can be in any language. It finds the examples and its settings in one folder, and leaves the model in another. Exit code 0 means that it worked. Otherwise it leaves the reason in a file. Amazon SageMaker runs its customers' training programs in the same way.
 
