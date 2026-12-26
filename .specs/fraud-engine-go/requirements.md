@@ -64,7 +64,7 @@ The reasons are U34 to U36, C28 and C32 in [decisions.md](decisions.md). The pro
 | ID | Requirement | Task |
 |---|---|---|
 | G1 | While a batch, a trial or a training run is working, 99% of live decisions shall take under 100 ms, leaving out the time spent in the graph, and the live engine's time in the graph shall not grow by more than a tenth. | 12, 16, 21 |
-| G2 | When a decision is made after the bank was already answered, the engine or the timer shall save the decision and its message in one transaction. | 10, 13, 25 |
+| G2 | When a decision is made after the bank was already answered, the engine or the timer shall save the decision and its message in one transaction. | 25 |
 | G3 | If the bank does not confirm a message, then the webhook sender shall send it again, with longer and longer waits, until the time saved with the message. After that it shall keep the message as failed and write one `ERROR` line. | 25 |
 | G4 | If an address leads into our own network or is not on the deployment's list, then the webhook sender shall not call it. | 25 |
 | G5 | If one of the bank's systems makes a call it was not given, then the Bank API shall refuse it with `403`. | 11, 14 |

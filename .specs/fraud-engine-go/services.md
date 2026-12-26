@@ -136,11 +136,11 @@ The bank can change six sections today, and `training` is the seventh.
 | 10 | **The engine as a private service**, with its health check and metrics, and **the paused payment timer** as a program of its own | The engine starts, stops without losing a payment, and refuses a caller it does not know. With the timer stopped, live payments go on and a late paused payment is never released |
 | 11 | **Bank API, fast path**, with [values that are not known](api-formats.md#values-that-are-not-known). The engine has no "not known" for a balance today: it would read it as zero and warn that the payment empties the account | A slow or missing engine never lets a payment go. Repeats are safe. A missing balance or phone gives no warning sign of its own |
 | 12 | **Bank API, batch path** | A large batch leaves the fast path's speed unchanged. A restart halfway loses no payment |
-| 13 | **Staff API** | It cannot ask for a decision. An answer covers only the signs the person saw. Until task 16 is live, a draft that needs a trial is refused once the bank has checked a payment |
+| 13 | **Staff API**, without the webhook calls, which come with task 25. Until then the bank learns of a later decision by asking with `GET /payment-checks/{payment_id}` | It cannot ask for a decision. An answer covers only the signs the person saw. Until task 16 is live, a draft that needs a trial is refused once the bank has checked a payment |
 | 14 | **Bank API, challenges and events**, from [the decisions](decisions.md#challenges) | It cannot release a payment. Each kind of fraud gets its own challenge. The payment system cannot answer a challenge |
 | 15 | **The safety limit** | A setting that would stop everything lets ordinary payments go, still stops those with strong evidence, and raises the alarm |
 | 16 | **The trial of new settings** | On a recorded bank where no customer was corrected and the settings and the model stayed the same, both parts give the same decisions as were saved. Live payments are not slower, and nothing live changes. After a restart it goes on, and no day is counted twice. A draft that affects the model or its results is refused without a trial, and after a change of model. One that goes back to our defaults is not |
-| 25 | **The webhook sender** | It sends to no address inside our own network. A stopped sender loses no message, and a slow bank slows no payment. A message the bank never confirmed is kept as failed. It cannot read a payment |
+| 25 | **The webhook sender**, the Staff API's webhook calls, and saving a message with each later decision | It sends to no address inside our own network. A stopped sender loses no message, and a slow bank slows no payment. A message the bank never confirmed is kept as failed. It cannot read a payment |
 
 The [training module](training.md) adds tasks 17 to 24. Tasks 17 and 18 come before task 11, because they save every decision, and `GET /payment-checks/{payment_id}` reads that. The others come after task 13, and so does task 25.
 
@@ -155,7 +155,7 @@ Each task is planned in detail just before it is built, because the tasks before
 | What a batch as a whole is compared with, such as Ada's usual total for a day | 12 |
 | How the bank's systems prove who they are: a key, or a certificate as well | 11 |
 | Where the challenge and its answer are saved | 14 |
-| Tables for webhooks, their secrets and the messages still to be sent, and the rights of the webhook sender and of the timer on them | 10, 13, 25 |
+| Tables for webhooks, their secrets and the messages still to be sent, and the rights of the engine, the webhook sender and the timer on them | 25 |
 | Where each request about a payment is saved: its accounts, amount, phone and balance. Today the engine saves only the payments that went through, and without the balance. A trial cannot replay the others, so it cannot say which refused payments a draft would let go | 11, 16 |
 | How the trial learns which accounts share an owner. The BVN is only in the graph (C13) | 16 |
 | Whether a watchlist entry is saved while the watchlist rule is off. Today it is not, so a draft that turns the rule on finds none of them | 16 |
