@@ -37,6 +37,7 @@ Step 5 of the fraud engine. The plan is in [plan.md](plan.md), the facts behind 
 | U19 | A safety limit keeps a wrong setting from stopping most payments, and new settings can be tried on past payments before approval. Both are Monzo's ideas: it [limits actions](https://monzo.com/blog/build-a-reactive-fraud-prevention-platform) and tests controls on past data. | "Yes, add both" |
 | U20 | The [training module](training.md): it runs about every 3 days or when somebody asks, and a person approves each new model. Three new tables, `payment_checks`, `fact_lists` and `training_runs`, and a database user for the trainer. Each task still needs a go-ahead. | "Approve the plan" (2026-12-25) |
 | U21 | A new model runs side by side with the current one on live payments before it is approved, instead of deciding on a small share of them. | "side by side" (2026-12-25) |
+| U22 | The decision on a trained model is sent to `/training-runs/{run_id}/decisions`. It is a `POST`, as `/reviews/{account_id}/verdicts` is. | "/decisions" (2026-12-25), for the address. `POST` is Claude's choice |
 
 ## Who calls the engine
 

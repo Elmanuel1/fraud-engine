@@ -95,7 +95,7 @@ A restarted copy loads the live model from the database before it takes payments
 | `POST` | `/training-runs` | Train now | `202` with its address, or `409` when one is active, side by side or waiting for approval |
 | `GET` | `/training-runs` | Every run, and which model is in use | `200` |
 | `GET` | `/training-runs/{run_id}` | One run: its state, its numbers, why it was skipped or failed | `200` |
-| `PUT` | `/training-runs/{run_id}/decision` | Approve or refuse the model, with a name and a reason | `201`, repeat `200` |
+| `POST` | `/training-runs/{run_id}/decisions` | Approve or refuse the model, with a name and a reason | `201`, repeat `200` |
 | `POST` | `/training-runs/{run_id}/rollback` | Use this earlier model again | `201` |
 
 Whoever pressed "train now" cannot approve that run's model. A scheduled run needs one person. The admin portal calls these through its own server, as for settings.
